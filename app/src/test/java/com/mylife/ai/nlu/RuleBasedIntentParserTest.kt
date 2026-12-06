@@ -67,7 +67,7 @@ class RuleBasedIntentParserTest {
         assertEquals(IntentType.SET_ALARM, a.type)
         assertEquals("6", a["hour"])
         assertEquals(IntentType.DIAL, parser.parse("call 98765 43210").type)
-        assertEquals(IntentType.UNKNOWN, parser.parse("call amma").type) // contacts not supported yet
+        assertEquals(IntentType.CLARIFY, parser.parse("call amma").type) // contacts not supported yet: Friday asks for the number
     }
 
     @Test fun listCompleteDeleteSummary() {

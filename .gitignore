@@ -11,3 +11,6 @@ local.properties
 *.gguf
 *.onnx
 *.bin
+
+# Fetched by CI (pinned SHA-256)
+app/libs/*.aar

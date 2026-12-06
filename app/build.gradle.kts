@@ -16,6 +16,8 @@ android {
         versionCode = 2
         versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Phones only (keeps the native speech libraries out of the APK for x86 emulators).
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // Release signing is only enabled when the CI secrets exist. No keys live in the repo.
@@ -81,6 +83,9 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.13.0@aar")
     // Local AI: on-device LLM (MediaPipe LLM Inference, Apache-2.0)
     implementation("com.google.mediapipe:tasks-genai:0.10.24")
+    // Offline speech recognition engines (sherpa-onnx, Apache-2.0). The AAR is fetched by CI with a pinned
+    // SHA-256 (see .github/workflows/android.yml), so the 40 MB binary is not stored in git.
+    implementation(files("libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar"))
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")

@@ -13,7 +13,15 @@ import java.net.URL
 import java.util.zip.ZipInputStream
 
 /** A model file Friday can download once, then use offline. Models are never inside the APK. */
-enum class ModelKind(val title: String, val url: String, val approxMb: Int, val zipped: Boolean, val folder: String) {
+enum class ModelKind(
+    val title: String,
+    val url: String,
+    val approxMb: Int,
+    val zipped: Boolean,
+    val folder: String,
+    /** For multi-file models: file names under [url] (a folder URL), saved into [folder]. */
+    val parts: List<String> = emptyList(),
+) {
     WAKE_WORD(
         "Wake word \"Hey Friday\" (Vosk, Indian English)",
         "https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip", 36, true, "vosk-model-small-en-in-0.4"
@@ -31,6 +39,23 @@ enum class ModelKind(val title: String, val url: String, val approxMb: Int, val 
         "Local AI: Qwen2.5 1.5B (6 GB+ phones, smarter)",
         "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
         1524, false, "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
+    ),
+
+    // Offline speech recognition candidates (sherpa-onnx), compared in SETUP -> Speech test.
+    ASR_INDIC_TA(
+        "IndicConformer Tamil 120M (AI4Bharat, MIT)",
+        "https://huggingface.co/csndhanasekar/sherpa-onnx-indicconformer-ta-int8/resolve/main/",
+        131, false, "asr-indicconformer-ta", listOf("model.int8.onnx", "tokens.txt"),
+    ),
+    ASR_WHISPER_SMALL(
+        "Whisper small multilingual (OpenAI, MIT)",
+        "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/main/",
+        358, false, "asr-whisper-small", listOf("small-encoder.int8.onnx", "small-decoder.int8.onnx", "small-tokens.txt"),
+    ),
+    ASR_OMNI_300M(
+        "Omnilingual ASR 300M (Meta, Apache-2.0)",
+        "https://huggingface.co/csukuangfj/sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12/resolve/main/",
+        349, false, "asr-omnilingual-300m", listOf("model.int8.onnx", "tokens.txt"),
     ),
 }
 
@@ -54,6 +79,7 @@ class ModelStore(private val context: Context) {
 
     fun isInstalled(kind: ModelKind): Boolean {
         val f = path(kind)
+        if (kind.parts.isNotEmpty()) return kind.parts.all { File(f, it).isFile && File(f, it).length() > 0 }
         return if (kind.zipped) f.isDirectory && (f.list()?.isNotEmpty() == true) else f.isFile && f.length() > 1_000_000
     }
 
@@ -66,21 +92,55 @@ class ModelStore(private val context: Context) {
 
     suspend fun download(kind: ModelKind): Boolean = withContext(Dispatchers.IO) {
         _state.value = DownloadState.Running(kind, 0)
-        val tmp = File(root, kind.folder + ".part")
         try {
-            var conn = URL(kind.url).openConnection() as HttpURLConnection
-            var redirects = 0
-            while (conn.responseCode in 300..399 && redirects < 5) {
-                val next = conn.getHeaderField("Location") ?: break
-                val nextUrl = URL(conn.url, next)
-                conn.disconnect()
-                conn = nextUrl.openConnection() as HttpURLConnection
-                redirects++
+            if (kind.parts.isNotEmpty()) {
+                val dir = path(kind).apply { mkdirs() }
+                kind.parts.forEachIndexed { i, name ->
+                    val dest = File(dir, name)
+                    if (dest.isFile && dest.length() > 0) return@forEachIndexed
+                    val tmp = File(dir, "$name.part")
+                    fetch(kind.url + name, tmp) { pct ->
+                        _state.value = DownloadState.Running(kind, (i * 100 + pct) / kind.parts.size)
+                    }
+                    if (!tmp.renameTo(dest)) error("could not save $name")
+                }
+            } else {
+                val tmp = File(root, kind.folder + ".part")
+                try {
+                    fetch(kind.url, tmp) { _state.value = DownloadState.Running(kind, it) }
+                    if (kind.zipped) unzip(tmp, root) else {
+                        path(kind).delete()
+                        if (!tmp.renameTo(path(kind))) error("could not save file")
+                    }
+                } finally {
+                    tmp.delete()
+                }
             }
-            if (conn.responseCode != 200) error("HTTP ${conn.responseCode}")
-            val total = conn.contentLengthLong
+            _state.value = DownloadState.Idle
+            _version.value++
+            true
+        } catch (e: Exception) {
+            _state.value = DownloadState.Failed(kind, e.message ?: e.javaClass.simpleName)
+            false
+        }
+    }
+
+    /** Downloads one URL (following redirects) into [dest], reporting 0..100. */
+    private fun fetch(url: String, dest: File, onPercent: (Int) -> Unit) {
+        var conn = URL(url).openConnection() as HttpURLConnection
+        var redirects = 0
+        while (conn.responseCode in 300..399 && redirects < 5) {
+            val next = conn.getHeaderField("Location") ?: break
+            val nextUrl = URL(conn.url, next)
+            conn.disconnect()
+            conn = nextUrl.openConnection() as HttpURLConnection
+            redirects++
+        }
+        if (conn.responseCode != 200) error("HTTP ${conn.responseCode}")
+        val total = conn.contentLengthLong
+        try {
             conn.inputStream.use { input ->
-                tmp.outputStream().use { out ->
+                dest.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
                     var done = 0L
                     var lastPct = -1
@@ -90,23 +150,14 @@ class ModelStore(private val context: Context) {
                         out.write(buf, 0, n)
                         done += n
                         val pct = if (total > 0) (done * 100 / total).toInt() else 0
-                        if (pct != lastPct) { lastPct = pct; _state.value = DownloadState.Running(kind, pct) }
+                        if (pct != lastPct) { lastPct = pct; onPercent(pct) }
                     }
                 }
             }
-            if (total > 0 && tmp.length() != total) error("download incomplete")
-            if (kind.zipped) unzip(tmp, root) else {
-                path(kind).delete()
-                if (!tmp.renameTo(path(kind))) error("could not save file")
-            }
-            _state.value = DownloadState.Idle
-            _version.value++
-            true
+            if (total > 0 && dest.length() != total) error("download incomplete")
         } catch (e: Exception) {
-            _state.value = DownloadState.Failed(kind, e.message ?: e.javaClass.simpleName)
-            false
-        } finally {
-            tmp.delete()
+            dest.delete()
+            throw e
         }
     }
 
