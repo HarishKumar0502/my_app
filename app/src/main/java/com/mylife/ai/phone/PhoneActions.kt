@@ -1,5 +1,6 @@
 package com.mylife.ai.phone
 
+import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.AlarmClock
+import android.provider.MediaStore
 import android.provider.Settings
 
 /**
@@ -15,6 +17,41 @@ import android.provider.Settings
  * intent action, URI, package or shell command in from the assistant.
  */
 class PhoneActions(private val context: Context) {
+
+    /**
+     * How activities are started. The voice screen over the lock screen swaps this for one that asks
+     * Android to unlock first (fingerprint/PIN), because other apps cannot open on top of the lock screen.
+     */
+    @Volatile var launcher: (Intent) -> Unit = ::defaultLaunch
+
+    fun defaultLaunch(intent: Intent) = context.startActivity(intent)
+
+    /**
+     * "YouTube la Anirudh song podu". Tries the play-from-search action first (players that support it start
+     * playing), then the app's own search, then the YouTube website.
+     */
+    fun playMedia(query: String, app: String): String {
+        val pkg = when (app) {
+            "youtube_music" -> "com.google.android.apps.youtube.music"
+            "spotify" -> "com.spotify.music"
+            else -> "com.google.android.youtube"
+        }
+        val pm = context.packageManager
+        val candidates = listOf(
+            Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+                .putExtra(SearchManager.QUERY, query)
+                .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+                .setPackage(pkg),
+            Intent(Intent.ACTION_SEARCH).putExtra(SearchManager.QUERY, query).setPackage(pkg),
+            Intent(Intent.ACTION_VIEW, Uri.parse(
+                if (app == "youtube_music") "https://music.youtube.com/search?q=" + Uri.encode(query)
+                else "https://www.youtube.com/results?search_query=" + Uri.encode(query)
+            )),
+        )
+        val intent = candidates.firstOrNull { it.resolveActivity(pm) != null } ?: candidates.last()
+        val appName = when (app) { "youtube_music" -> "YouTube Music"; "spotify" -> "Spotify"; else -> "YouTube" }
+        return start(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), "$appName-la \"$query\" podren.")
+    }
 
     fun setFlashlight(on: Boolean): String {
         val cm = context.getSystemService(CameraManager::class.java)
@@ -84,7 +121,7 @@ class PhoneActions(private val context: Context) {
             "Dialer open pannitten. Call button neenga press pannunga.")
 
     private fun start(intent: Intent, success: String): String = try {
-        context.startActivity(intent)
+        launcher(intent)
         success
     } catch (e: ActivityNotFoundException) {
         "Indha phone-la adhukku app illa."

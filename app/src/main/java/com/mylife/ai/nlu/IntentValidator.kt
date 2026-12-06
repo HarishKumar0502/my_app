@@ -20,6 +20,7 @@ sealed class ValidationResult {
  */
 object IntentValidator {
     private const val MAX_VALUE_LENGTH = 200
+    private const val MAX_REPLY_LENGTH = 600
     private val json = Json { isLenient = false }
 
     fun toJson(intent: AssistantIntent): String = buildJsonObject {
@@ -55,7 +56,9 @@ object IntentValidator {
     fun validate(intent: AssistantIntent): ValidationResult {
         val extra = intent.params.keys - intent.type.allowedParams
         if (extra.isNotEmpty()) return ValidationResult.Invalid("params not allowed for ${intent.type.wireName}: $extra")
-        if (intent.params.values.any { it.length > MAX_VALUE_LENGTH }) return ValidationResult.Invalid("value too long")
+        if (intent.params.any { (k, v) -> v.length > (if (k == "reply") MAX_REPLY_LENGTH else MAX_VALUE_LENGTH) }) {
+            return ValidationResult.Invalid("value too long")
+        }
         val p = intent.params
         val problem: String? = when (intent.type) {
             IntentType.ADD_TASK -> when {
@@ -77,6 +80,12 @@ object IntentValidator {
             IntentType.VOLUME -> if (p["direction"] !in Allowed.volumeDirections) "bad volume direction" else null
             IntentType.OPEN_APP -> if (p["app"].isNullOrBlank()) "app required" else null
             IntentType.OPEN_SETTINGS -> if (p["page"] !in Allowed.settingsPages) "settings page not allowed" else null
+            IntentType.PLAY_MEDIA -> when {
+                p["query"].isNullOrBlank() -> "query required"
+                p["app"] != null && p["app"] !in Allowed.mediaApps -> "media app not allowed"
+                else -> null
+            }
+            IntentType.CHAT -> if (p["reply"].isNullOrBlank()) "reply required" else null
             IntentType.DIAL -> if (p["number"]?.matches(Regex("""\+?\d{6,15}""")) != true) "bad phone number" else null
             else -> null
         }

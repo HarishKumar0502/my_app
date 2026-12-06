@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MyLife AI</string>
+    <string name="app_name">Friday</string>
     <string name="channel_reminders">Task reminders</string>
-    <string name="reminder_title">MyLife reminder</string>
+    <string name="reminder_title">Friday reminder</string>
 </resources>

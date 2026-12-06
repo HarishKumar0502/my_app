@@ -1,7 +1,7 @@
 package com.mylife.ai.nlu
 
 /**
- * The only actions MyLife AI can ever perform. Anything a parser or a local LLM produces
+ * The only actions Friday can ever perform. Anything a parser or a local LLM produces
  * must map onto one of these types and pass [IntentValidator]; nothing else is executed.
  */
 enum class IntentType(val wireName: String, val allowedParams: Set<String>, val needsConfirmation: Boolean) {
@@ -16,6 +16,10 @@ enum class IntentType(val wireName: String, val allowedParams: Set<String>, val 
     OPEN_APP("open_app", setOf("app"), false),
     OPEN_SETTINGS("open_settings", setOf("page"), false),
     DIAL("dial", setOf("number"), true),
+    PLAY_MEDIA("play_media", setOf("query", "app"), false),
+    TELL_TIME("tell_time", emptySet(), false),
+    /** Spoken-only answer from the local AI. Never executes anything. */
+    CHAT("chat", setOf("reply"), false),
     ERASE_ALL_DATA("erase_all_data", emptySet(), true),
     CONFIRM_YES("confirm_yes", emptySet(), false),
     CONFIRM_NO("confirm_no", emptySet(), false),
@@ -38,4 +42,5 @@ object Allowed {
     val categories = setOf("personal", "work", "health", "finance", "shopping")
     val repeats = setOf("none", "daily", "weekly")
     val listScopes = setOf("today", "tomorrow", "all", "week")
+    val mediaApps = setOf("youtube", "youtube_music", "spotify")
 }

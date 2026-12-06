@@ -1,0 +1,148 @@
+package com.mylife.ai.models
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.zip.ZipInputStream
+
+/** A model file Friday can download once, then use offline. Models are never inside the APK. */
+enum class ModelKind(val title: String, val url: String, val approxMb: Int, val zipped: Boolean, val folder: String) {
+    WAKE_WORD(
+        "Wake word \"Hey Friday\" (Vosk, Indian English)",
+        "https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip", 36, true, "vosk-model-small-en-in-0.4"
+    ),
+    VOICEPRINT(
+        "Voice lock (Vosk speaker model)",
+        "https://alphacephei.com/vosk/models/vosk-model-spk-0.4.zip", 14, true, "vosk-model-spk-0.4"
+    ),
+    LLM_SMALL(
+        "Local AI: Qwen2.5 0.5B (4 GB phones)",
+        "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
+        522, false, "Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
+    ),
+    LLM_LARGE(
+        "Local AI: Qwen2.5 1.5B (6 GB+ phones, smarter)",
+        "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
+        1524, false, "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
+    ),
+}
+
+sealed class DownloadState {
+    data object Idle : DownloadState()
+    data class Running(val kind: ModelKind, val percent: Int) : DownloadState()
+    data class Failed(val kind: ModelKind, val message: String) : DownloadState()
+}
+
+class ModelStore(private val context: Context) {
+    private val root = File(context.filesDir, "models").apply { mkdirs() }
+
+    private val _state = MutableStateFlow<DownloadState>(DownloadState.Idle)
+    val state: StateFlow<DownloadState> = _state.asStateFlow()
+
+    /** Bumped after any install/remove so screens refresh. */
+    private val _version = MutableStateFlow(0)
+    val version: StateFlow<Int> = _version.asStateFlow()
+
+    fun path(kind: ModelKind): File = File(root, kind.folder)
+
+    fun isInstalled(kind: ModelKind): Boolean {
+        val f = path(kind)
+        return if (kind.zipped) f.isDirectory && (f.list()?.isNotEmpty() == true) else f.isFile && f.length() > 1_000_000
+    }
+
+    /** User-imported model (.task file picked from storage), e.g. a Gemma model downloaded in the browser. */
+    val importedLlm: File get() = File(root, "imported-model.task")
+
+    /** The LLM file to use: imported first, then the larger, then the smaller download. */
+    fun activeLlm(): File? = listOf(importedLlm, path(ModelKind.LLM_LARGE), path(ModelKind.LLM_SMALL))
+        .firstOrNull { it.isFile && it.length() > 1_000_000 }
+
+    suspend fun download(kind: ModelKind): Boolean = withContext(Dispatchers.IO) {
+        _state.value = DownloadState.Running(kind, 0)
+        val tmp = File(root, kind.folder + ".part")
+        try {
+            var conn = URL(kind.url).openConnection() as HttpURLConnection
+            var redirects = 0
+            while (conn.responseCode in 300..399 && redirects < 5) {
+                val next = conn.getHeaderField("Location") ?: break
+                val nextUrl = URL(conn.url, next)
+                conn.disconnect()
+                conn = nextUrl.openConnection() as HttpURLConnection
+                redirects++
+            }
+            if (conn.responseCode != 200) error("HTTP ${conn.responseCode}")
+            val total = conn.contentLengthLong
+            conn.inputStream.use { input ->
+                tmp.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    var lastPct = -1
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        val pct = if (total > 0) (done * 100 / total).toInt() else 0
+                        if (pct != lastPct) { lastPct = pct; _state.value = DownloadState.Running(kind, pct) }
+                    }
+                }
+            }
+            if (total > 0 && tmp.length() != total) error("download incomplete")
+            if (kind.zipped) unzip(tmp, root) else {
+                path(kind).delete()
+                if (!tmp.renameTo(path(kind))) error("could not save file")
+            }
+            _state.value = DownloadState.Idle
+            _version.value++
+            true
+        } catch (e: Exception) {
+            _state.value = DownloadState.Failed(kind, e.message ?: e.javaClass.simpleName)
+            false
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    suspend fun importLlm(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.openInputStream(uri)!!.use { input ->
+                importedLlm.outputStream().use { input.copyTo(it, 64 * 1024) }
+            }
+            _version.value++
+            true
+        }.getOrElse { importedLlm.delete(); false }
+    }
+
+    fun remove(kind: ModelKind) {
+        path(kind).deleteRecursively()
+        _version.value++
+    }
+
+    fun removeImported() {
+        importedLlm.delete()
+        _version.value++
+    }
+
+    /** Unzips with a path check, so a bad archive cannot write outside the models folder. */
+    private fun unzip(zip: File, into: File) {
+        val base = into.canonicalPath + File.separator
+        ZipInputStream(zip.inputStream().buffered()).use { zin ->
+            while (true) {
+                val entry = zin.nextEntry ?: break
+                val out = File(into, entry.name)
+                if (!out.canonicalPath.startsWith(base)) error("bad zip entry")
+                if (entry.isDirectory) out.mkdirs() else {
+                    out.parentFile?.mkdirs()
+                    out.outputStream().use { zin.copyTo(it) }
+                }
+            }
+        }
+    }
+}

@@ -81,4 +81,43 @@ class RuleBasedIntentParserTest {
     @Test fun gibberishIsUnknown() {
         assertEquals(IntentType.UNKNOWN, parser.parse("blah blah").type)
     }
+
+    @Test fun youtubeSongTanglish() {
+        val i = parser.parse("Hey Friday YouTube la Anirudh song podu")
+        assertEquals(IntentType.PLAY_MEDIA, i.type)
+        assertEquals("anirudh song", i["query"])
+        assertEquals("youtube", i["app"])
+    }
+
+    @Test fun youtubeSongTamilScript() {
+        val i = parser.parse("யூடியூப்ல விஜய் பாட்டு போடு")
+        assertEquals(IntentType.PLAY_MEDIA, i.type)
+        assertEquals("விஜய் song", i["query"])
+    }
+
+    @Test fun playEnglishAndSpotify() {
+        assertEquals("arabic kuthu", parser.parse("play arabic kuthu")["query"])
+        val s = parser.parse("spotify la melody songs play pannu")
+        assertEquals("spotify", s["app"])
+        assertEquals("melody song", s["query"])
+        assertEquals("tamil hit songs", parser.parse("paatu podu")["query"])
+    }
+
+    @Test fun openYoutubeIsStillOpenApp() {
+        val i = parser.parse("youtube open pannu")
+        assertEquals(IntentType.OPEN_APP, i.type)
+        assertEquals("youtube", i["app"])
+    }
+
+    @Test fun tellTime() {
+        assertEquals(IntentType.TELL_TIME, parser.parse("time enna").type)
+        assertEquals(IntentType.TELL_TIME, parser.parse("ippo neram enna").type)
+        assertEquals(IntentType.TELL_TIME, parser.parse("இப்போ டைம் என்ன").type)
+    }
+
+    @Test fun tamilScriptPhoneControls() {
+        assertEquals(mapOf("state" to "on"), parser.parse("டார்ச் போடு").params)
+        assertEquals(IntentType.CONFIRM_YES, parser.parse("ஆமாம்").type)
+        assertEquals(IntentType.CONFIRM_NO, parser.parse("வேண்டாம்").type)
+    }
 }

@@ -4,6 +4,7 @@ import com.mylife.ai.nlu.AssistantIntent
 import com.mylife.ai.nlu.IntentType
 import com.mylife.ai.nlu.IntentValidator
 import com.mylife.ai.nlu.RuleBasedIntentParser
+import com.mylife.ai.nlu.TanglishNormalizer
 import com.mylife.ai.nlu.ValidationResult
 
 /** Performs an already-validated, already-confirmed intent and returns what to say back. */
@@ -11,7 +12,10 @@ interface ActionExecutor {
     suspend fun execute(intent: AssistantIntent): String
 }
 
-/** Optional second-stage understanding (local LLM). Must return raw JSON text; it is validated before use. */
+/**
+ * Optional second-stage understanding (local LLM). Returns either intent JSON, which is validated before use,
+ * or a plain-text answer, which is only spoken and never executed.
+ */
 fun interface FallbackUnderstanding {
     suspend fun toIntentJson(utterance: String): String?
 }
@@ -29,9 +33,16 @@ class AssistantController(
     var pending: AssistantIntent? = null
         private set
 
-    fun greeting(): String = "Sollunga, enna help venum?"
+    /** True while Friday waits for a spoken yes/no, so the voice screen keeps listening. */
+    val awaitingAnswer: Boolean get() = pending != null
+
+    private val wakeOnly = setOf("hey", "friday")
+
+    fun greeting(): String = "Vanakkam! Naan Friday. Enna pannanum?"
 
     suspend fun handle(utterance: String): String {
+        val normalized = TanglishNormalizer.normalize(utterance).split(" ").filter { it.isNotBlank() }
+        if (pending == null && normalized.isNotEmpty() && normalized.all { it in wakeOnly }) return "Yes boss, sollunga."
         val parsed = parser.parse(utterance)
 
         pending?.let { waiting ->
@@ -52,17 +63,25 @@ class AssistantController(
         var intent = parsed
         val llm = fallback
         if (intent.type == IntentType.UNKNOWN && llm != null) {
-            val raw = runCatching { llm.toIntentJson(utterance) }.getOrNull()
-            if (raw != null) {
-                when (val r = IntentValidator.parseJson(raw)) {
-                    is ValidationResult.Valid -> intent = r.intent
-                    is ValidationResult.Invalid -> log("rejected model output: ${r.reason}")
+            val raw = runCatching { llm.toIntentJson(utterance) }.getOrNull()?.trim()
+            if (!raw.isNullOrBlank()) {
+                val jsonText = extractJson(raw)
+                if (jsonText != null) {
+                    when (val r = IntentValidator.parseJson(jsonText)) {
+                        is ValidationResult.Valid -> intent = r.intent
+                        is ValidationResult.Invalid -> log("rejected model output: ${r.reason}")
+                    }
+                } else {
+                    // Plain words from the local AI: speak them, never execute them.
+                    log("local AI answered: ${raw.take(120)}")
+                    return raw.take(600)
                 }
             }
         }
 
         return when (intent.type) {
             IntentType.UNKNOWN -> "Mannikkavum, puriyala. Konjam vera maadhiri sollunga."
+            IntentType.CHAT -> intent["reply"].orEmpty()
             IntentType.CONFIRM_YES, IntentType.CONFIRM_NO -> "Confirm panna edhuvum illa."
             else -> when (val v = IntentValidator.validate(intent)) {
                 is ValidationResult.Invalid -> {
@@ -75,6 +94,15 @@ class AssistantController(
                 } else run(intent)
             }
         }
+    }
+
+    /** The JSON object inside a model answer (models sometimes wrap it in ```json fences), or null for plain text. */
+    private fun extractJson(raw: String): String? {
+        val start = raw.indexOf('{')
+        val end = raw.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        val before = raw.substring(0, start).replace("```json", "").replace("```", "").trim()
+        return if (before.isEmpty()) raw.substring(start, end + 1) else null
     }
 
     private suspend fun run(intent: AssistantIntent): String {

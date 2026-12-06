@@ -51,7 +51,10 @@ class AppActionExecutor(
         IntentType.OPEN_APP -> phone.openApp(intent["app"]!!)
         IntentType.OPEN_SETTINGS -> phone.openSettings(intent["page"]!!)
         IntentType.DIAL -> phone.openDialer(intent["number"]!!)
+        IntentType.PLAY_MEDIA -> phone.playMedia(intent["query"]!!, intent["app"] ?: "youtube")
+        IntentType.TELL_TIME -> "Ippo time " + LocalDateTime.now(zone()).format(timeFmt) + "."
         IntentType.ERASE_ALL_DATA -> { repo.eraseEverything(); "Ella local data-vum azhichitten." }
+        IntentType.CHAT -> intent["reply"].orEmpty()
         IntentType.CONFIRM_YES, IntentType.CONFIRM_NO, IntentType.UNKNOWN -> "Mannikkavum, puriyala."
     }
 

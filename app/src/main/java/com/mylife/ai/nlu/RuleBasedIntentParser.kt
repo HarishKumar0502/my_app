@@ -40,12 +40,18 @@ class RuleBasedIntentParser(private val clock: () -> LocalDateTime = { LocalDate
             return AssistantIntent(IntentType.VOLUME, mapOf("direction" to dir))
         }
 
+        if (wantsMedia(tokens)) return buildPlayMedia(tokens)
+
+        if (has("time") && !has("remind") && !has("task") && !has("alarm") &&
+            (has("what") || has("now") || tokens.size <= 3)
+        ) return AssistantIntent(IntentType.TELL_TIME)
+
         if (has("alarm")) {
             val time = extractTime(text)
             if (time != null) {
                 return AssistantIntent(
                     IntentType.SET_ALARM,
-                    mapOf("hour" to time.hour.toString(), "minute" to time.minute.toString(), "label" to "MyLife alarm")
+                    mapOf("hour" to time.hour.toString(), "minute" to time.minute.toString(), "label" to "Friday alarm")
                 )
             }
         }
@@ -95,6 +101,31 @@ class RuleBasedIntentParser(private val clock: () -> LocalDateTime = { LocalDate
         }
 
         return unknown(utterance)
+    }
+
+    /** "youtube la anirudh song podu", "play arabic kuthu", "spotify la melody songs play pannu" */
+    private fun wantsMedia(tokens: List<String>): Boolean {
+        val has = { w: String -> w in tokens }
+        val onlyOpening = has("open") && !has("play") && !has("song")
+        if (onlyOpening) return false
+        return has("play") ||
+            (has("song") && (has("on") || has("youtube") || has("spotify") || has("pannu") || tokens.size <= 3)) ||
+            ((has("youtube") || has("spotify")) && has("on"))
+    }
+
+    private fun buildPlayMedia(tokens: List<String>): AssistantIntent {
+        val app = when {
+            "spotify" in tokens -> "spotify"
+            "youtube" in tokens && "music" in tokens -> "youtube_music"
+            else -> "youtube"
+        }
+        val dropForApp = if (app == "youtube_music") setOf("music") else emptySet()
+        var query = tokens
+            .filterNot { it in mediaFiller || it in dropForApp }
+            .joinToString(" ")
+            .trim()
+        if (query.isBlank() || query == "song") query = "tamil hit songs"
+        return AssistantIntent(IntentType.PLAY_MEDIA, mapOf("query" to query.take(120), "app" to app))
     }
 
     private fun buildAddTask(text: String, tokens: List<String>): AssistantIntent? {
@@ -184,11 +215,16 @@ class RuleBasedIntentParser(private val clock: () -> LocalDateTime = { LocalDate
     private fun unknown(text: String) = AssistantIntent(IntentType.UNKNOWN, mapOf("text" to text.take(200)))
 
     private companion object {
+        val mediaFiller = setOf(
+            "play", "on", "pannu", "youtube", "spotify", "open", "la", "le", "ku", "please", "pls", "hey", "friday",
+            "oru", "a", "the", "me", "for", "da", "ji", "app", "search", "now", "that", "this", "andha", "intha",
+            "venum", "vendum", "can", "you", "panna", "is", "in", "and",
+        )
         val periods = listOf("morning", "afternoon", "evening", "night")
         val fillerWords = setOf(
             "task", "add", "pannu", "do", "on", "please", "pls", "oru", "new", "a", "an", "the", "to", "for", "me",
             "remind", "at", "oclock", "am", "pm", "today", "tomorrow", "dayaftertomorrow", "important", "daily",
-            "weekly", "done", "delete", "open", "app", "ah", "va", "da", "ji", "hey", "mylife", "my", "life",
+            "weekly", "done", "delete", "open", "app", "ah", "va", "da", "ji", "hey", "mylife", "friday", "my", "life",
             "venum", "vendum", "ku", "la", "that", "this", "andha", "intha", "anda", "inda", "set", "panna", "is"
         )
     }
