@@ -9,7 +9,7 @@ Rule: nothing is marked complete without evidence. **PASS** = test ran and passe
 | Test | Result |
 |---|---|
 | 10 spec commands, Latin Tanglish text → correct intent (`SpecCommandsTest`) | PASS 10/10 |
-| Same commands as Tamil-script text (what a Tamil recognizer writes), 8 commands with Tamil variants | PASS 8/8 |
+| Same commands as Tamil-script text (what a Tamil recognizer writes), 7 commands with Tamil variants | PASS 7/7 |
 | English app names in Tamil script map back (யூடியூப் ஸ்பாட்டிஃபை வாட்ஸ்அப் இன்ஸ்டாகிராம் → youtube spotify whatsapp instagram) | PASS |
 | "enakku oru reminder set pannu" asks a question instead of guessing | PASS |
 | "call my mother" explains contacts are not supported yet and asks for a number | PASS |
