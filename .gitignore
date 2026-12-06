@@ -1,0 +1,13 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.jks
+*.keystore
+.idea/
+*.iml
+.DS_Store
+# Model files are downloaded on the phone, never committed
+*.gguf
+*.onnx
+*.bin
