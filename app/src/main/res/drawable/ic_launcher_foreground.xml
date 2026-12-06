@@ -1,16 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Friday core: concentric glowing rings (original design) -->
+<!-- Friday eye: neon HUD eye with a segmented iris (original design). Keeps inside the 66dp adaptive-icon safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#00000000" android:strokeColor="#5529E6FF" android:strokeWidth="1.5"
-        android:pathData="M54,24a30,30 0,1 1,0 60a30,30 0,1 1,0 -60" />
-    <path android:fillColor="#00000000" android:strokeColor="#FF29E6FF" android:strokeWidth="4"
-        android:pathData="M54,30 A24,24 0,0 1,75 42 M78,54 A24,24 0,0 1,66 75 M54,78 A24,24 0,0 1,33 66 M30,54 A24,24 0,0 1,42 33" />
+
+    <!-- Outer glow of the eye shape -->
+    <path android:fillColor="#00000000" android:strokeColor="#3329E6FF" android:strokeWidth="9"
+        android:strokeLineJoin="round"
+        android:pathData="M24,54 Q54,24 84,54 Q54,84 24,54 Z" />
+    <!-- Eye shape -->
+    <path android:fillColor="#1429E6FF" android:strokeColor="#FF29E6FF" android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:pathData="M24,54 Q54,24 84,54 Q54,84 24,54 Z" />
+
+    <!-- Scan lines leaving the corners -->
+    <path android:fillColor="#00000000" android:strokeColor="#FF29E6FF" android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M15,54 H21 M87,54 H93" />
+
+    <!-- HUD corner brackets -->
+    <path android:fillColor="#00000000" android:strokeColor="#99FF2BD6" android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M28,30 H34 M28,30 V36 M80,30 H74 M80,30 V36 M28,78 H34 M28,78 V72 M80,78 H74 M80,78 V72" />
+
+    <!-- Iris glow -->
+    <path android:fillColor="#5529E6FF"
+        android:pathData="M54,39a15,15 0,1 1,0 30a15,15 0,1 1,0 -30" />
+    <!-- Iris ring (neon pink) -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFFF2BD6" android:strokeWidth="2.4"
+        android:pathData="M54,42a12,12 0,1 1,0 24a12,12 0,1 1,0 -24" />
+    <!-- Segmented inner ring (amber) -->
     <path android:fillColor="#00000000" android:strokeColor="#FFFFB547" android:strokeWidth="2"
-        android:pathData="M54,38 A16,16 0,0 1,70 54 M54,70 A16,16 0,0 1,38 54" />
+        android:pathData="M54,46.5 A7.5,7.5 0,0 1,61.5 54 M54,61.5 A7.5,7.5 0,0 1,46.5 54" />
+    <path android:fillColor="#00000000" android:strokeColor="#FF29E6FF" android:strokeWidth="2"
+        android:pathData="M61.5,54 A7.5,7.5 0,0 1,54 61.5 M46.5,54 A7.5,7.5 0,0 1,54 46.5" />
+    <!-- Pupil -->
     <path android:fillColor="#FF29E6FF"
-        android:pathData="M54,44a10,10 0,1 1,0 20a10,10 0,1 1,0 -20" />
-    <path android:fillColor="#FFFFFFFF"
         android:pathData="M54,49a5,5 0,1 1,0 10a5,5 0,1 1,0 -10" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M54,51.5a2.5,2.5 0,1 1,0 5a2.5,2.5 0,1 1,0 -5" />
+    <!-- Highlight -->
+    <path android:fillColor="#CCFFFFFF"
+        android:pathData="M58.5,47a1.6,1.6 0,1 1,0 3.2a1.6,1.6 0,1 1,0 -3.2" />
 </vector>
