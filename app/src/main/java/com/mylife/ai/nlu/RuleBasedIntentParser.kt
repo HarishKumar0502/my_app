@@ -58,8 +58,12 @@ class RuleBasedIntentParser(private val clock: () -> LocalDateTime = { LocalDate
 
         if (has("call")) {
             val number = Regex("""\+?\d[\d ]{5,14}\d""").find(text)?.value?.replace(" ", "")
-            return if (number != null) AssistantIntent(IntentType.DIAL, mapOf("number" to number))
-            else unknown(utterance)
+            if (number != null) return AssistantIntent(IntentType.DIAL, mapOf("number" to number))
+            val who = tokens.filterNot { it in fillerWords || it == "call" || it == "my" }.joinToString(" ")
+            return clarify(
+                if (who.isNotBlank()) "Contacts-la irundhu \"$who\"-ku call panna innum mudiyadhu. Number-a sollunga, dialer-la open panren."
+                else "Yaarukku call pannanum? Number-a sollunga."
+            )
         }
 
         if (has("settings")) {
@@ -93,7 +97,8 @@ class RuleBasedIntentParser(private val clock: () -> LocalDateTime = { LocalDate
         }
 
         val wantsTask = has("remind") || (has("task") && (has("add") || has("on") || has("pannu")))
-        if (wantsTask) return buildAddTask(text, tokens) ?: unknown(utterance)
+        if (wantsTask) return buildAddTask(text, tokens)
+            ?: clarify("Edhukku reminder vekkanum, eppo? Udhaaranam: \"naalaiku 9 manikku college remind pannu\".")
 
         if (has("open")) {
             val app = tokens.filterNot { it in fillerWords || it == "open" }.joinToString(" ")
@@ -214,6 +219,8 @@ class RuleBasedIntentParser(private val clock: () -> LocalDateTime = { LocalDate
 
     private fun unknown(text: String) = AssistantIntent(IntentType.UNKNOWN, mapOf("text" to text.take(200)))
 
+    private fun clarify(question: String) = AssistantIntent(IntentType.CLARIFY, mapOf("question" to question.take(200)))
+
     private companion object {
         val mediaFiller = setOf(
             "play", "on", "pannu", "youtube", "spotify", "open", "la", "le", "ku", "please", "pls", "hey", "friday",
@@ -225,7 +232,8 @@ class RuleBasedIntentParser(private val clock: () -> LocalDateTime = { LocalDate
             "task", "add", "pannu", "do", "on", "please", "pls", "oru", "new", "a", "an", "the", "to", "for", "me",
             "remind", "at", "oclock", "am", "pm", "today", "tomorrow", "dayaftertomorrow", "important", "daily",
             "weekly", "done", "delete", "open", "app", "ah", "va", "da", "ji", "hey", "mylife", "friday", "my", "life",
-            "venum", "vendum", "ku", "la", "that", "this", "andha", "intha", "anda", "inda", "set", "panna", "is"
+            "venum", "vendum", "ku", "la", "that", "this", "andha", "intha", "anda", "inda", "set", "panna", "is",
+            "enakku", "enaku", "ennai", "enna", "naan", "nu", "nnu", "endru", "little", "irukku", "iruku", "le"
         )
     }
 }

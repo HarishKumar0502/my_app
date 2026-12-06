@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.mylife.ai.asr.AsrTestActivity
 import com.mylife.ai.data.TaskEntity
 import com.mylife.ai.models.DownloadState
 import com.mylife.ai.models.ModelKind
@@ -367,13 +368,16 @@ private fun SetupTab(vm: MainViewModel) {
                 }
                 Text("Engine", style = Hud.label)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(engine == "best", { vm.settings.setSpeechEngine("best") }, { Text("Best accuracy") })
-                    FilterChip(engine == "offline", { vm.settings.setSpeechEngine("offline") }, { Text("Offline only") })
+                    FilterChip(engine == "offline", { vm.settings.setSpeechEngine("offline") }, { Text("Offline (default)") })
+                    FilterChip(engine == "best", { vm.settings.setSpeechEngine("best") }, { Text("Google online") })
                 }
                 Hint(
-                    if (engine == "best") "Uses the phone's Google speech service: the best Tamil accuracy; it may send audio to Google when online, and falls back to offline when there is no internet."
-                    else "Audio stays on the phone (Android 12+). Download the offline Tamil and English packs in phone Settings → Google → Voice / Speech recognition. If a pack is missing, Friday falls back to the Google service."
+                    if (engine == "best") "ONLINE: Google's speech service may send your audio to Google. Temporary option until an offline Tamil engine passes the speech test."
+                    else "Audio stays on the phone (Android 12+ on-device recognizer). If your phone has no offline Tamil pack, use the Speech test below to compare offline engines."
                 )
+                OutlinedButton(onClick = { open(Intent(context, AsrTestActivity::class.java)) }) {
+                    Text("Speech test & diagnostics")
+                }
             }
         }
 
@@ -424,7 +428,7 @@ private fun SetupTab(vm: MainViewModel) {
         item {
             HudPanel(title = "Privacy") {
                 Text("Tasks, the action log, your voiceprint and the AI models stay on this phone. No accounts, no API keys.", color = Hud.Text)
-                Hint("Internet is used only to download models, and by the Google speech service if you choose \"Best accuracy\".")
+                Hint("Internet is used only to download models, and by the Google speech service if you choose \"Google online\".")
                 TextButton(onClick = { confirmErase = true }) { Text("Erase all my local data", color = Hud.Danger) }
             }
         }

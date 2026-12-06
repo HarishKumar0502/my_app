@@ -78,6 +78,11 @@
             android:turnScreenOn="true"
             android:theme="@style/Theme.Friday" />
 
+        <activity
+            android:name=".asr.AsrTestActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Friday" />
+
         <service
             android:name=".wake.FridayService"
             android:exported="false"

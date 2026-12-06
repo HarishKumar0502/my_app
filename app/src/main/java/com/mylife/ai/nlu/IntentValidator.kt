@@ -85,6 +85,7 @@ object IntentValidator {
                 p["app"] != null && p["app"] !in Allowed.mediaApps -> "media app not allowed"
                 else -> null
             }
+            IntentType.CLARIFY -> if (p["question"].isNullOrBlank()) "question required" else null
             IntentType.CHAT -> if (p["reply"].isNullOrBlank()) "reply required" else null
             IntentType.DIAL -> if (p["number"]?.matches(Regex("""\+?\d{6,15}""")) != true) "bad phone number" else null
             else -> null

@@ -18,8 +18,11 @@ class FridaySettings(context: Context) {
     val speechLanguage: StateFlow<String> = _speechLanguage.asStateFlow()
     fun setSpeechLanguage(v: String) { _speechLanguage.value = v; prefs.edit().putString("speech_language", v).apply() }
 
-    /** "best": Google recognizer (best Tamil, may use internet). "offline": on-device only. */
-    private val _speechEngine = str("speech_engine", "best")
+    /**
+     * "offline": on-device recognizer only (default; the spec forbids online speech APIs).
+     * "best": Google's service, which may send audio online. Temporary opt-in until the offline Tamil engine ships.
+     */
+    private val _speechEngine = str("speech_engine", "offline")
     val speechEngine: StateFlow<String> = _speechEngine.asStateFlow()
     fun setSpeechEngine(v: String) { _speechEngine.value = v; prefs.edit().putString("speech_engine", v).apply() }
 

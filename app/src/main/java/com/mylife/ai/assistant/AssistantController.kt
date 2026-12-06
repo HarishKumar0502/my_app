@@ -82,6 +82,7 @@ class AssistantController(
         return when (intent.type) {
             IntentType.UNKNOWN -> "Mannikkavum, puriyala. Konjam vera maadhiri sollunga."
             IntentType.CHAT -> intent["reply"].orEmpty()
+            IntentType.CLARIFY -> intent["question"].orEmpty()
             IntentType.CONFIRM_YES, IntentType.CONFIRM_NO -> "Confirm panna edhuvum illa."
             else -> when (val v = IntentValidator.validate(intent)) {
                 is ValidationResult.Invalid -> {

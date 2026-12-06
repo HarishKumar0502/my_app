@@ -55,6 +55,7 @@ class AppActionExecutor(
         IntentType.TELL_TIME -> "Ippo time " + LocalDateTime.now(zone()).format(timeFmt) + "."
         IntentType.ERASE_ALL_DATA -> { repo.eraseEverything(); "Ella local data-vum azhichitten." }
         IntentType.CHAT -> intent["reply"].orEmpty()
+        IntentType.CLARIFY -> intent["question"].orEmpty()
         IntentType.CONFIRM_YES, IntentType.CONFIRM_NO, IntentType.UNKNOWN -> "Mannikkavum, puriyala."
     }
 

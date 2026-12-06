@@ -14,8 +14,8 @@ import kotlinx.coroutines.launch
  * One voice conversation turn: listen -> pick the best transcript -> ask Friday -> speak the reply.
  * Shared by the main screen and the lock-screen voice screen. Use from the main thread.
  */
-class VoiceSession(context: Context, private val brain: FridayBrain, private val scope: CoroutineScope) {
-    private val listener = Listener(context)
+class VoiceSession(@Suppress("UNUSED_PARAMETER") context: Context, private val brain: FridayBrain, private val scope: CoroutineScope) {
+    private val listener = brain.listener
 
     private val _state = MutableStateFlow(OrbState.IDLE)
     val state: StateFlow<OrbState> = _state.asStateFlow()
@@ -82,6 +82,6 @@ class VoiceSession(context: Context, private val brain: FridayBrain, private val
 
     fun destroy() {
         onTurnFinished = null
-        listener.destroy()
+        if (_state.value == OrbState.LISTENING) listener.destroy()
     }
 }

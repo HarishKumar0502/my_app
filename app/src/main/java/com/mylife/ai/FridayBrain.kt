@@ -8,6 +8,7 @@ import com.mylife.ai.nlu.IntentType
 import com.mylife.ai.nlu.RuleBasedIntentParser
 import com.mylife.ai.phone.PhoneActions
 import com.mylife.ai.settings.FridaySettings
+import com.mylife.ai.voice.Listener
 import com.mylife.ai.voice.Speaker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +25,8 @@ class FridayBrain(
     repo: TaskRepository,
     val phone: PhoneActions,
     val speaker: Speaker,
+    /** The only speech recognizer in the app: a new turn always replaces the old one (never two at once). */
+    val listener: Listener,
     val settings: FridaySettings,
     val llm: LocalLlm,
 ) {

@@ -20,6 +20,8 @@ enum class IntentType(val wireName: String, val allowedParams: Set<String>, val 
     TELL_TIME("tell_time", emptySet(), false),
     /** Spoken-only answer from the local AI. Never executes anything. */
     CHAT("chat", setOf("reply"), false),
+    /** Friday did not get enough detail and asks a question instead of guessing. Never executes anything. */
+    CLARIFY("clarify", setOf("question"), false),
     ERASE_ALL_DATA("erase_all_data", emptySet(), true),
     CONFIRM_YES("confirm_yes", emptySet(), false),
     CONFIRM_NO("confirm_no", emptySet(), false),

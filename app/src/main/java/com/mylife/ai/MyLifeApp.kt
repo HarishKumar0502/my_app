@@ -8,6 +8,7 @@ import com.mylife.ai.models.ModelStore
 import com.mylife.ai.phone.PhoneActions
 import com.mylife.ai.reminders.ReminderScheduler
 import com.mylife.ai.settings.FridaySettings
+import com.mylife.ai.voice.Listener
 import com.mylife.ai.voice.Speaker
 import com.mylife.ai.wake.FridayService
 import com.mylife.ai.wake.Voiceprint
@@ -24,6 +25,7 @@ class MyLifeApp : Application() {
             repo = repository,
             phone = PhoneActions(this),
             speaker = Speaker(this),
+            listener = Listener(this),
             settings = settings,
             llm = LocalLlm(this, models) { settings.llmEnabled.value },
         )

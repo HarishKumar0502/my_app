@@ -2,6 +2,9 @@ package com.mylife.ai.voice
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -142,6 +145,10 @@ interface ListenCallbacks {
 class Listener(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
+    /** Set when we cancel/destroy on purpose, so the recognizer's resulting ERROR_CLIENT is not shown as a failure. */
+    private var cancelledByUs = false
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private var focusRequest: AudioFocusRequest? = null
 
     fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context) || onDeviceAvailable()
 
@@ -150,15 +157,35 @@ class Listener(private val context: Context) {
 
     fun listen(languageTag: String, engine: String, cb: ListenCallbacks) {
         val onDevice = engine == "offline" && onDeviceAvailable()
+        VoiceDiagnostics.log("listen: lang=$languageTag engine=$engine onDevice=$onDevice")
         start(languageTag, onDevice, engine == "offline", cb, retriesLeft = 1)
+    }
+
+    /** Pauses music/videos while we listen, so the recognizer hears the user and not YouTube. */
+    private fun requestFocus() {
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+            ).build()
+        focusRequest = req
+        val r = audio.requestAudioFocus(req)
+        if (r != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) VoiceDiagnostics.log("audio focus not granted ($r)")
+    }
+
+    private fun abandonFocus() {
+        focusRequest?.let { audio.abandonAudioFocusRequest(it) }
+        focusRequest = null
     }
 
     private fun start(languageTag: String, onDevice: Boolean, preferOffline: Boolean, cb: ListenCallbacks, retriesLeft: Int) {
         destroy()
+        cancelledByUs = false
         val r = try {
             if (onDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
             else SpeechRecognizer.createSpeechRecognizer(context)
         } catch (e: Exception) {
+            VoiceDiagnostics.log("create recognizer failed (onDevice=$onDevice): ${e.javaClass.simpleName} ${e.message}")
             if (onDevice && retriesLeft > 0) {
                 cb.onNotice("On-device recognizer illa, Google recognizer use panren.")
                 start(languageTag, false, preferOffline, cb, retriesLeft - 1)
@@ -169,9 +196,14 @@ class Listener(private val context: Context) {
             return
         }
         recognizer = r
+        VoiceDiagnostics.log("recognizer created: ${if (onDevice) "on-device" else "default service"}, preferOffline=$preferOffline")
+        requestFocus()
         var finished = false
         r.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) = cb.onReady()
+            override fun onReadyForSpeech(params: Bundle?) {
+                VoiceDiagnostics.log("ready for speech")
+                cb.onReady()
+            }
             override fun onRmsChanged(rmsdB: Float) = cb.onLevel(rmsdB)
             override fun onPartialResults(partialResults: Bundle?) {
                 partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
@@ -181,7 +213,9 @@ class Listener(private val context: Context) {
             override fun onResults(results: Bundle?) {
                 if (finished) return
                 finished = true
+                abandonFocus()
                 val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().filter { it.isNotBlank() }
+                VoiceDiagnostics.log("results: ${list.size} alternatives" + (list.firstOrNull()?.let { " first=\"$it\"" } ?: ""))
                 if (list.isEmpty()) cb.onError("Onnum kekkala. Thirumba sollunga.") else cb.onResults(list)
                 cb.onEnd()
             }
@@ -189,6 +223,9 @@ class Listener(private val context: Context) {
             override fun onError(error: Int) {
                 if (finished) return
                 finished = true
+                abandonFocus()
+                VoiceDiagnostics.log("error ${VoiceDiagnostics.errorName(error)}" + if (cancelledByUs) " (after our own cancel: ignored)" else "")
+                if (cancelledByUs) { cb.onEnd(); return }
                 // Language pack missing / on-device service gone: switch to the default recognizer.
                 val onDeviceProblem = error in setOf(ERROR_SERVER_DISCONNECTED, ERROR_LANGUAGE_NOT_SUPPORTED, ERROR_LANGUAGE_UNAVAILABLE)
                 // No internet for the default recognizer: try on-device.
@@ -214,9 +251,9 @@ class Listener(private val context: Context) {
                 }
             }
 
-            override fun onBeginningOfSpeech() {}
+            override fun onBeginningOfSpeech() = VoiceDiagnostics.log("speech started")
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
+            override fun onEndOfSpeech() = VoiceDiagnostics.log("speech ended")
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -232,6 +269,8 @@ class Listener(private val context: Context) {
         try {
             r.startListening(intent)
         } catch (e: Exception) {
+            VoiceDiagnostics.log("startListening threw ${e.javaClass.simpleName}: ${e.message}")
+            abandonFocus()
             finished = true
             cb.onError("Mic start aagala: ${e.message}")
             cb.onEnd()
@@ -250,12 +289,18 @@ class Listener(private val context: Context) {
     }
 
     fun cancel() {
+        if (recognizer == null) return
+        cancelledByUs = true
+        VoiceDiagnostics.log("cancel requested by Friday")
         runCatching { recognizer?.cancel() }
+        abandonFocus()
     }
 
     fun destroy() {
+        if (recognizer != null) cancelledByUs = true
         runCatching { recognizer?.destroy() }
         recognizer = null
+        abandonFocus()
     }
 
     private companion object {
