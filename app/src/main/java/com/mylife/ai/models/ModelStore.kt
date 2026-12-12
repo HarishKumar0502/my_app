@@ -35,9 +35,9 @@ enum class ModelKind(
         "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
         522, false, "Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
     ),
-    /** 4-bit Qwen3 0.6B in LiteRT-LM format: smallest and newest; loads through MediaPipe 0.10.35+. Not yet phone-tested. */
+    /** 4-bit Qwen3 0.6B in LiteRT-LM format. Phone test: MediaPipe cannot load it (HF tokenizer); needs the LiteRT-LM SDK. */
     LLM_TINY(
-        "Local AI: Qwen3 0.6B 4-bit (347 MB, lightest, experimental)",
+        "Local AI: Qwen3 0.6B 4-bit (347 MB) - not supported yet",
         "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/main/qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
         347, false, "qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm"
     ),

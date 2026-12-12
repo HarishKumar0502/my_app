@@ -35,7 +35,7 @@ was not run on a phone · **PENDING** = needs CI or the owner's phone.
 | Local model knows today's date (for "naalaiku") | No (prompt had no date) | Current date/time is in the prompt |
 | Model-guessed notes | n/a | A note guessed by the local AI is confirmed first, so nothing the user did not clearly ask for is stored |
 | Model-guessed dangerous actions | n/a | The local AI can never answer/decline a call or erase data. Those need the user's own words (test) |
-| Smaller quantized model | Only Qwen2.5 0.5B q8 (522 MB) | Added optional **Qwen3 0.6B 4-bit (347 MB)**. MediaPipe was bumped 0.10.24 → 0.10.35, whose native library contains the LiteRT-LM (`.litertlm`) loader. Experimental until it loads on the phone; Qwen2.5 0.5B stays the preferred default |
+| Smaller quantized model | Only Qwen2.5 0.5B q8 (522 MB) | Added optional **Qwen3 0.6B 4-bit (347 MB)** download. **Phone test 2026-12-12: it does NOT load in MediaPipe 0.10.35** (`INVALID_ARGUMENT: SentencePiece tokenizer is not found in the model`; the file uses a Hugging Face tokenizer). It needs the LiteRT-LM runtime, which is being added on the `development` branch. Until then use Qwen2.5 0.5B |
 
 ## 2. Existing features retained (unchanged code paths)
 
@@ -115,13 +115,13 @@ Also changed: `reminders/Reminders.kt` (`schedule` reports how the reminder was 
 
 ## 6. Smaller model ("quantize more")
 
-- Added: **Qwen3 0.6B 4-bit** (`litert-community/Qwen3-0.6B-int4`, `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm`,
-  347 MB, Apache-2.0, not gated). It is about 1/3 smaller than the 522 MB q8 default and from a newer model family. It is offered in SETUP → Local AI as
-  "experimental". It loads through MediaPipe 0.10.35. That library is plain Java with no Kotlin requirement, and its
-  native library contains the LiteRT-LM loader. Whether this exact file loads and answers well is **PENDING (phone)**.
-  If it fails, Friday falls back to "puriyala" and the 0.5B q8 model still works.
-- Not done: the separate LiteRT-LM SDK (`com.google.ai.edge.litertlm`). Every release needs Kotlin ≥ 2.2 (the project is on
-  2.0.21) and ships arm64 only.
+- Offered: **Qwen3 0.6B 4-bit** (`litert-community/Qwen3-0.6B-int4`, 347 MB, Apache-2.0, not gated).
+- **Phone test (Realme RMX3785, Android 15, 2026-12-12): FAILS to load with MediaPipe 0.10.35.** The error is
+  `Failed to initialize engine: INVALID_ARGUMENT: SentencePiece tokenizer is not found in the model`. The `.litertlm`
+  container opens, but MediaPipe only supports SentencePiece tokenizers, and this file has a Hugging Face tokenizer.
+  The earlier "may load" note was based on loader strings found in the native library. It was wrong.
+- Fix in progress on branch `development`: add the LiteRT-LM SDK (`com.google.ai.edge.litertlm`, which needs Kotlin
+  2.2) for `.litertlm` files, and keep MediaPipe for `.task` files.
 
 ## 7. Phone test checklist (next)
 

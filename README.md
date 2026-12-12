@@ -23,8 +23,8 @@ Then run the workflow with **build_release** ticked. No signing key is ever stor
    Adjust Strictness with the "last match" number if it ignores you or wakes for others.
 3. **Speech**: language "தமிழ் + Tanglish", engine "Best accuracy" (Google speech service, best Tamil) or "Offline only".
 4. **Voice**: pick a voice, speed, pitch; "Install Tamil voice" adds a Tamil TTS voice.
-5. **Local AI** (optional, no API key): download Qwen2.5 0.5B (522 MB, 4 GB phones), Qwen3 0.6B 4-bit (347 MB, lightest,
-   experimental) or Qwen2.5 1.5B (1.5 GB, 6 GB+), or import a `.task` model.
+5. **Local AI** (optional, no API key): download Qwen2.5 0.5B (522 MB, 4 GB phones), Qwen3 0.6B 4-bit (347 MB; does not load
+   in this version, see the implementation report) or Qwen2.5 1.5B (1.5 GB, 6 GB+), or import a `.task` model.
 
 ## Try it
 Tap the glowing core, or say **"Hey Friday"** (works with the screen locked):

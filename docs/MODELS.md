@@ -27,6 +27,6 @@ before the README can claim a working Tamil voice (milestone 4 checklist).
 
 ## What ships today (2026-12-12)
 - Local AI default: `litert-community/Qwen2.5-0.5B-Instruct` q8 `.task` (522 MB), MediaPipe LLM Inference, public, no token.
-- Lightest option (experimental): `litert-community/Qwen3-0.6B-int4` `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm`
-  (347 MB, 4-bit, Apache-2.0), loaded by MediaPipe 0.10.35. See IMPLEMENTATION_REPORT.md section 6.
+- Lightest option: `litert-community/Qwen3-0.6B-int4` `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm`
+  (347 MB, 4-bit, Apache-2.0). Does NOT load in MediaPipe (phone-tested), so it needs the LiteRT-LM SDK. See IMPLEMENTATION_REPORT.md section 6.
 
