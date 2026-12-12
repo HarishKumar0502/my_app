@@ -82,7 +82,7 @@ dependencies {
     implementation("com.alphacephei:vosk-android:0.3.47@aar")
     implementation("net.java.dev.jna:jna:5.13.0@aar")
     // Local AI: on-device LLM (MediaPipe LLM Inference, Apache-2.0)
-    implementation("com.google.mediapipe:tasks-genai:0.10.24")
+    implementation("com.google.mediapipe:tasks-genai:0.10.35") // 0.10.35 also loads .litertlm (4-bit Qwen3)
     // Offline speech recognition engines (sherpa-onnx, Apache-2.0). The AAR is fetched by CI with a pinned
     // SHA-256 (see .github/workflows/android.yml), so the 40 MB binary is not stored in git.
     implementation(files("libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar"))

@@ -23,6 +23,9 @@ class RuleBasedIntentParser(private val clock: () -> LocalDateTime = { LocalDate
 
         if (has("erase") && (has("all") || tokens.contains("data"))) return AssistantIntent(IntentType.ERASE_ALL_DATA)
 
+        // Notes are saved only when the user says "note" (never from ordinary conversation). "remind" means a task.
+        if (has("note") && !has("remind")) return parseNote(utterance, tokens)
+
         if (has("flashlight")) {
             val state = when {
                 has("off") -> "off"
@@ -57,6 +60,10 @@ class RuleBasedIntentParser(private val clock: () -> LocalDateTime = { LocalDate
         }
 
         if (has("call")) {
+            // "call edu", "call attend pannu", "answer the call" / "call cut pannu", "reject the call"
+            val raw = TanglishNormalizer.words(utterance)
+            if (raw.any { it in rejectWords }) return AssistantIntent(IntentType.REJECT_CALL)
+            if (raw.any { it in answerWords }) return AssistantIntent(IntentType.ANSWER_CALL)
             val number = Regex("""\+?\d[\d ]{5,14}\d""").find(text)?.value?.replace(" ", "")
             if (number != null) return AssistantIntent(IntentType.DIAL, mapOf("number" to number))
             val who = tokens.filterNot { it in fillerWords || it == "call" || it == "my" }.joinToString(" ")
@@ -106,6 +113,38 @@ class RuleBasedIntentParser(private val clock: () -> LocalDateTime = { LocalDate
         }
 
         return unknown(utterance)
+    }
+
+    /**
+     * "idha note pannu: bike level 2-la park pannirukken" / "milk vaanganum nu note pannu" / "take a note buy a pen"
+     * save a note in the user's own words. "en notes kaattu" lists them, "milk pathi note thedu" searches them.
+     * "call note: ..." saves it as a call note.
+     */
+    private fun parseNote(utterance: String, tokens: List<String>): AssistantIntent {
+        val has = { w: String -> w in tokens }
+        val hasColon = Regex("""(?<!\d):|:(?!\d)""").containsMatchIn(utterance)
+        if (!hasColon && (has("show") || has("what") || has("find"))) {
+            val query = tokens.filterNot { it in noteReadFiller }.joinToString(" ")
+            return if (query.isBlank()) AssistantIntent(IntentType.LIST_NOTES)
+            else AssistantIntent(IntentType.FIND_NOTES, mapOf("query" to query.take(120)))
+        }
+        val noteAt = tokens.indexOf("note")
+        val isCallNote = noteAt > 0 && tokens[noteAt - 1] == "call"
+        val source = if (isCallNote) "call" else "voice"
+        val text = if (hasColon) {
+            utterance.substring(Regex("""(?<!\d):|:(?!\d)""").find(utterance)!!.range.last + 1).trim()
+        } else {
+            val words = TanglishNormalizer.words(utterance)
+            val strip = { i: Int -> tokens[i] in noteCommandWords || (isCallNote && i == noteAt - 1) }
+            var start = 0
+            var end = tokens.size
+            while (start < end && strip(start)) start++
+            while (end > start && strip(end - 1)) end--
+            if (words.size == tokens.size) words.subList(start, end).joinToString(" ")
+            else tokens.subList(start, end).joinToString(" ")
+        }
+        if (text.isBlank()) return clarify(NOTE_QUESTION)
+        return AssistantIntent(IntentType.SAVE_NOTE, mapOf("text" to text.take(600), "source" to source))
     }
 
     /** "youtube la anirudh song podu", "play arabic kuthu", "spotify la melody songs play pannu" */
@@ -221,14 +260,34 @@ class RuleBasedIntentParser(private val clock: () -> LocalDateTime = { LocalDate
 
     private fun clarify(question: String) = AssistantIntent(IntentType.CLARIFY, mapOf("question" to question.take(200)))
 
-    private companion object {
-        val mediaFiller = setOf(
+    companion object {
+        /** Asked when the user wants a note but did not say what. The controller saves the next sentence. */
+        const val NOTE_QUESTION = "Enna note pannanum? Sollunga."
+
+        private val answerWords = setOf(
+            "edu", "eduu", "edunga", "eduda", "attend", "answer", "pick", "pickup", "lift", "எடு", "எடுங்க", "அட்டெண்ட்",
+        )
+        private val rejectWords = setOf(
+            "cut", "reject", "decline", "disconnect", "kat", "கட்", "ரிஜெக்ட்",
+        )
+        private val noteCommandWords = setOf(
+            "hey", "friday", "note", "save", "pannu", "take", "a", "this", "down", "write", "make", "new", "nu", "nnu",
+            "endru", "please", "pls", "oru", "idha", "itha", "ithai", "idhai", "ithu", "idhu", "add", "on", "ah",
+            "va", "da", "ji", "that", "it", "as", "in", "panni", "vei", "vai",
+        )
+        private val noteReadFiller = setOf(
+            "note", "show", "what", "find", "about", "my", "all", "hey", "friday", "irukku", "iruku", "vechen",
+            "vechirukken", "vechiruken", "pannu", "on", "la", "ku", "the", "a", "me", "for", "in", "save", "i", "did",
+            "is", "are", "any", "en", "ennoda", "enoda", "naan", "please", "pls", "do", "have", "da", "ji", "that",
+            "it", "saved", "edhavadhu", "ethavathu", "something", "of", "to", "call", "from", "le",
+        )
+        private val mediaFiller = setOf(
             "play", "on", "pannu", "youtube", "spotify", "open", "la", "le", "ku", "please", "pls", "hey", "friday",
             "oru", "a", "the", "me", "for", "da", "ji", "app", "search", "now", "that", "this", "andha", "intha",
-            "venum", "vendum", "can", "you", "panna", "is", "in", "and",
+            "venum", "vendum", "can", "you", "panna", "is", "in", "and", "find",
         )
-        val periods = listOf("morning", "afternoon", "evening", "night")
-        val fillerWords = setOf(
+        private val periods = listOf("morning", "afternoon", "evening", "night")
+        private val fillerWords = setOf(
             "task", "add", "pannu", "do", "on", "please", "pls", "oru", "new", "a", "an", "the", "to", "for", "me",
             "remind", "at", "oclock", "am", "pm", "today", "tomorrow", "dayaftertomorrow", "important", "daily",
             "weekly", "done", "delete", "open", "app", "ah", "va", "da", "ji", "hey", "mylife", "friday", "my", "life",

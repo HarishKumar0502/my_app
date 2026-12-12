@@ -56,7 +56,7 @@ object IntentValidator {
     fun validate(intent: AssistantIntent): ValidationResult {
         val extra = intent.params.keys - intent.type.allowedParams
         if (extra.isNotEmpty()) return ValidationResult.Invalid("params not allowed for ${intent.type.wireName}: $extra")
-        if (intent.params.any { (k, v) -> v.length > (if (k == "reply") MAX_REPLY_LENGTH else MAX_VALUE_LENGTH) }) {
+        if (intent.params.any { (k, v) -> v.length > (if (k == "reply" || k == "text") MAX_REPLY_LENGTH else MAX_VALUE_LENGTH) }) {
             return ValidationResult.Invalid("value too long")
         }
         val p = intent.params
@@ -85,6 +85,12 @@ object IntentValidator {
                 p["app"] != null && p["app"] !in Allowed.mediaApps -> "media app not allowed"
                 else -> null
             }
+            IntentType.SAVE_NOTE -> when {
+                p["text"].isNullOrBlank() -> "note text required"
+                p["source"] != null && p["source"] !in Allowed.noteSources -> "bad note source"
+                else -> null
+            }
+            IntentType.FIND_NOTES -> if (p["query"].isNullOrBlank()) "query required" else null
             IntentType.CLARIFY -> if (p["question"].isNullOrBlank()) "question required" else null
             IntentType.CHAT -> if (p["reply"].isNullOrBlank()) "reply required" else null
             IntentType.DIAL -> if (p["number"]?.matches(Regex("""\+?\d{6,15}""")) != true) "bad phone number" else null

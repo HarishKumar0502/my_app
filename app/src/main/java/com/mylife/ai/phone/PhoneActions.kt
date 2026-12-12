@@ -4,6 +4,7 @@ import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -11,6 +12,7 @@ import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
+import com.mylife.ai.nlu.AppMatcher
 
 /**
  * Every phone action goes through a fixed Android API here. There is no way to pass an arbitrary
@@ -55,39 +57,52 @@ class PhoneActions(private val context: Context) {
 
     fun setFlashlight(on: Boolean): String {
         val cm = context.getSystemService(CameraManager::class.java)
-        val id = cm.cameraIdList.firstOrNull {
-            cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-        } ?: return "Indha phone-la flashlight illa."
-        cm.setTorchMode(id, on)
-        return if (on) "Torch on pannitten." else "Torch off pannitten."
+        return try {
+            val id = cm.cameraIdList.firstOrNull {
+                cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: return "Indha phone-la flashlight illa."
+            cm.setTorchMode(id, on)
+            if (on) "Torch on pannitten." else "Torch off pannitten."
+        } catch (e: CameraAccessException) {
+            // Another app (camera) holds the flash: report it instead of claiming success.
+            "Torch-a ippo use panna mudiyala. Camera vera app-la open-aa irukka?"
+        } catch (e: IllegalArgumentException) {
+            "Torch-a ippo use panna mudiyala."
+        }
     }
 
     fun adjustVolume(direction: String): String {
         val am = context.getSystemService(AudioManager::class.java)
+        val stream = AudioManager.STREAM_MUSIC
+        val before = am.getStreamVolume(stream)
         val adj = when (direction) {
             "up" -> AudioManager.ADJUST_RAISE
             "down" -> AudioManager.ADJUST_LOWER
             else -> AudioManager.ADJUST_MUTE
         }
-        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, adj, AudioManager.FLAG_SHOW_UI)
+        try {
+            am.adjustStreamVolume(stream, adj, AudioManager.FLAG_SHOW_UI)
+        } catch (e: SecurityException) {
+            return "Do Not Disturb on-la irukkuradhala volume maatha mudiyala."
+        }
+        val after = am.getStreamVolume(stream)
+        // Verify the level really changed before saying so.
         return when (direction) {
-            "up" -> "Volume koottitten."
-            "down" -> "Volume koraichitten."
-            else -> "Mute pannitten."
+            "up" -> if (after > before) "Volume koottitten." else if (after >= am.getStreamMaxVolume(stream)) "Volume already full-aa irukku." else "Volume maaralai."
+            "down" -> if (after < before) "Volume koraichitten." else if (after == 0) "Volume already zero." else "Volume maaralai."
+            else -> if (am.isStreamMute(stream)) "Mute pannitten." else "Mute aagala."
         }
     }
 
     fun openApp(spokenName: String): String {
         val pm = context.packageManager
-        val wanted = spokenName.lowercase().replace(" ", "")
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val match = pm.queryIntentActivities(launcher, 0)
-            .map { it.activityInfo.packageName to it.loadLabel(pm).toString().lowercase().replace(" ", "") }
-            .sortedBy { (_, label) -> if (label == wanted) 0 else 1 }
-            .firstOrNull { (_, label) -> label == wanted || label.contains(wanted) || (label.length >= 3 && wanted.contains(label)) }
-            ?: return "\"$spokenName\" app kidaikkala."
-        val intent = pm.getLaunchIntentForPackage(match.first) ?: return "Andha app-a open panna mudiyala."
-        return start(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), "Opening $spokenName.")
+        val apps = pm.queryIntentActivities(launcher, 0)
+            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+        val pkg = AppMatcher.best(spokenName, apps) ?: return "\"$spokenName\" app indha phone-la kidaikkala."
+        val label = apps.first { it.first == pkg }.second
+        val intent = pm.getLaunchIntentForPackage(pkg) ?: return "Andha app-a open panna mudiyala."
+        return start(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), "Opening $label.")
     }
 
     fun openSettings(page: String): String {
@@ -112,8 +127,12 @@ class PhoneActions(private val context: Context) {
             .putExtra(AlarmClock.EXTRA_MINUTES, minute)
             .putExtra(AlarmClock.EXTRA_MESSAGE, label)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return start(intent, "%02d:%02d-ku alarm vechitten.".format(hour, minute))
+        // The Clock app sets the alarm and shows it; Friday cannot read it back, so it says it asked the Clock app.
+        return start(intent, "Clock app-ku %02d:%02d alarm set panna sollitten. Screen-la check pannunga.".format(hour, minute))
     }
+
+    suspend fun answerCall(): String = CallMonitor.answer(context)
+    suspend fun rejectCall(): String = CallMonitor.decline(context)
 
     /** Opens the dialer with the number filled in. It never places the call itself. */
     fun openDialer(number: String): String =

@@ -21,6 +21,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.mylife.ai.MainActivity
 import com.mylife.ai.MyLifeApp
+import com.mylife.ai.phone.CallMonitor
+import com.mylife.ai.phone.CallState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
@@ -51,9 +54,27 @@ class FridayService : Service() {
     override fun onCreate() {
         super.onCreate()
         engine = WakeWordEngine(app.models)
+        CallMonitor.start(this)
+        scope.launch { CallMonitor.state.drop(1).collect { onCallState(it) } }
+    }
+
+    /**
+     * Ringing: optionally announce it, and keep listening so "Hey Friday, call edu" can answer it.
+     * In a call: Android gives the microphone to the call, so stop listening (also saves battery); resume after.
+     */
+    private fun onCallState(state: CallState) {
+        when (state) {
+            CallState.RINGING -> if (app.settings.announceCalls.value) {
+                // Do not say the wake word here: Friday's own voice must not wake Friday.
+                app.brain.speak("Call varudhu. Edukkanum-na ennai koopidunga.")
+            }
+            CallState.IN_CALL -> if (_status.value == STATUS_LISTENING || _status.value.startsWith("error")) pauseListening(STATUS_IN_CALL)
+            CallState.IDLE -> if (_status.value == STATUS_IN_CALL) resumeListening()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        CallMonitor.start(this) // no-op if already watching or no permission yet
         when (intent?.action) {
             ACTION_STOP -> { app.settings.setWakeEnabled(false); stopEverything(); return START_NOT_STICKY }
             ACTION_PAUSE -> { pauseListening("paused"); return START_STICKY }
@@ -89,6 +110,7 @@ class FridayService : Service() {
     private fun resumeListening() {
         main.removeCallbacks(autoResume)
         awake = false
+        if (CallMonitor.state.value == CallState.IN_CALL) { pauseListening(STATUS_IN_CALL); return }
         if (!engine.canRun) { _status.value = "error: wake word model not downloaded"; return }
         acquireWakeLock()
         engine.start(onHit = ::onHit, onError = { msg ->
@@ -187,6 +209,7 @@ class FridayService : Service() {
     }
 
     override fun onDestroy() {
+        CallMonitor.stop(this)
         main.removeCallbacksAndMessages(null)
         engine.release()
         releaseWakeLock()
@@ -200,6 +223,7 @@ class FridayService : Service() {
         const val STATUS_LOADING = "loading"
         const val STATUS_LISTENING = "listening"
         const val STATUS_AWAKE = "awake"
+        const val STATUS_IN_CALL = "paused: phone call"
 
         private const val ACTION_STOP = "com.mylife.ai.wake.STOP"
         private const val ACTION_PAUSE = "com.mylife.ai.wake.PAUSE"

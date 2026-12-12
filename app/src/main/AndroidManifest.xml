@@ -14,10 +14,14 @@
     <!-- Show the voice screen over the lock screen / from other apps -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Incoming calls: know when the phone rings, answer/decline by voice. No call audio, no call log. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <!-- Only to download models (and for the Google speech service, if chosen) -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- Needed on Android 11+ to find installed apps by name, bind speech/TTS services and find music apps -->

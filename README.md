@@ -23,7 +23,8 @@ Then run the workflow with **build_release** ticked. No signing key is ever stor
    Adjust Strictness with the "last match" number if it ignores you or wakes for others.
 3. **Speech**: language "தமிழ் + Tanglish", engine "Best accuracy" (Google speech service, best Tamil) or "Offline only".
 4. **Voice**: pick a voice, speed, pitch; "Install Tamil voice" adds a Tamil TTS voice.
-5. **Local AI** (optional): download Qwen2.5 0.5B (522 MB, 4 GB phones) or 1.5B (1.5 GB, 6 GB+), or import a `.task` model.
+5. **Local AI** (optional, no API key): download Qwen2.5 0.5B (522 MB, 4 GB phones), Qwen3 0.6B 4-bit (347 MB, lightest,
+   experimental) or Qwen2.5 1.5B (1.5 GB, 6 GB+), or import a `.task` model.
 
 ## Try it
 Tap the glowing core, or say **"Hey Friday"** (works with the screen locked):
@@ -32,7 +33,18 @@ Tap the glowing core, or say **"Hey Friday"** (works with the screen locked):
 - `Naalaiku morning meeting task add pannu`, then Friday asks *"Tomorrow morning meeting task add pannava?"*, you say `aama`
 - `inniki saayangalam 6 manikku medicine remind pannu` / `naalaiku enna task irukku` / `inniki summary sollu`
 - `kaalaila 6 manikku alarm vei` / `call 9876543210` (opens the dialer only, never calls by itself)
+- Notes (saved only when you say "note"): `note pannu: bike level 2-la park pannirukken` / `milk vaanganum nu note pannu` /
+  `en notes kaattu` / `wifi pathi note thedu` / after a call: `call note: Ravi will send the quote`
+- Follow-ups: `inniku enna task irukku` then `naalaiku?` / `adha delete pannu` / `thirumba pannu` (do it again)
+- Calls (SETUP → Calls, **new, not yet tested on a phone**): while it rings, `Hey Friday, call edu` answers,
+  `call cut pannu` declines
 - With local AI: free questions, answered in Tanglish (small models make mistakes)
+
+## Privacy: what is stored
+Only tasks/reminders, notes you explicitly asked for, settings, your voiceprint and downloaded models, all on the phone.
+Conversations, voice commands and AI answers are **never saved**: the chat and the action log live in memory and are
+cleared when a conversation ends (voice screen closes or 3 idle minutes) or the app closes. The local AI needs no API key
+or account. The model comes from a public Hugging Face repo and runs fully on the phone.
 
 ## Honest limits
 - Over the lock screen Friday answers, adds tasks, sets reminders, torch, volume, time. Opening YouTube or any other app
@@ -41,9 +53,12 @@ Tap the glowing core, or say **"Hey Friday"** (works with the screen locked):
 - Voice lock reduces wakes from other people; it is not a security lock like a fingerprint.
 - After a phone restart, open Friday once: Android 14+ does not let a microphone service start at boot.
 - Always-on listening uses some battery.
+- Calls: Android gives apps no access to the call audio, so Friday cannot talk to callers. It can announce a ringing
+  call and answer/decline it when you ask. "Hey Friday" pauses during a call.
 
 ## Status
 See [docs/PLAN.md](docs/PLAN.md) for the milestone checklist: what works now and what is pending.
+Latest milestone, gap analysis and test evidence: [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md).
 Model choices for 4 GB RAM phones, with licenses: [docs/MODELS.md](docs/MODELS.md).
 
 ## Project layout
@@ -51,9 +66,9 @@ Model choices for 4 GB RAM phones, with licenses: [docs/MODELS.md](docs/MODELS.m
 app/src/main/java/com/mylife/ai/
   nlu/         Tanglish normalizer, rule-based intent parser, strict JSON intent validator (allowlist)
   assistant/   Conversation controller (confirmation flow) and the action executor
-  data/        Room database: tasks + local action log
+  data/        Room database: tasks + explicit notes; in-memory session log (never saved)
   reminders/   AlarmManager reminders, notifications, reboot re-scheduling
-  phone/       Flashlight, volume, open app, settings pages, alarm, dialer (fixed Android APIs only)
+  phone/       Flashlight, volume, open app, settings pages, alarm, dialer, incoming calls (fixed Android APIs only)
   voice/       Speech recognizer with automatic fallback, TTS voice selection, one-turn voice session
   wake/        "Hey Friday" (Vosk), voice lock, microphone foreground service, lock-screen voice screen
   llm/         On-device AI (MediaPipe LLM Inference); output still goes through the intent validator

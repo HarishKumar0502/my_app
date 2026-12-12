@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.mylife.ai.asr.AsrTestActivity
+import com.mylife.ai.data.NoteEntity
+import com.mylife.ai.phone.CallMonitor
 import com.mylife.ai.data.TaskEntity
 import com.mylife.ai.models.DownloadState
 import com.mylife.ai.models.ModelKind
@@ -225,15 +227,19 @@ private fun wakeLabel(status: String) = when {
 private fun TasksTab(vm: MainViewModel) {
     val tasks by vm.tasks.collectAsState()
     var query by remember { mutableStateOf("") }
+    val notes by vm.notes.collectAsState()
     val shown = tasks.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
+    val shownNotes = notes.filter { query.isBlank() || it.text.contains(query, ignoreCase = true) }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("MISSIONS", style = Hud.title)
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search tasks & history") }, singleLine = true)
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search tasks, notes & history") }, singleLine = true)
         Spacer(Modifier.height(8.dp))
         if (shown.isEmpty()) Text("Task edhuvum illa. Friday-kitta sollunga: \"naalaiku morning meeting task add pannu\"", color = Hud.TextDim)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(shown, key = { it.id }) { TaskRow(it, vm) }
+            items(shown, key = { "t${it.id}" }) { TaskRow(it, vm) }
+            if (shownNotes.isNotEmpty()) item(key = "notes-title") { Text("NOTES (${shownNotes.size})", style = Hud.label) }
+            items(shownNotes, key = { "n${it.id}" }) { NoteRow(it, vm) }
         }
     }
 }
@@ -256,6 +262,23 @@ private fun TaskRow(task: TaskEntity, vm: MainViewModel) {
                 )
             }
             IconButton(onClick = { vm.delete(task) }) { Icon(Icons.Filled.Delete, "Delete", tint = Hud.TextDim) }
+        }
+    }
+}
+
+@Composable
+private fun NoteRow(note: NoteEntity, vm: MainViewModel) {
+    HudPanel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(note.text, color = Hud.Text, fontSize = 15.sp)
+                Text(
+                    (if (note.source == "call") "CALL NOTE · " else "NOTE · ") +
+                        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(note.createdAt)),
+                    style = Hud.label,
+                )
+            }
+            IconButton(onClick = { vm.deleteNote(note) }) { Icon(Icons.Filled.Delete, "Delete note", tint = Hud.TextDim) }
         }
     }
 }
@@ -284,6 +307,10 @@ private fun SetupTab(vm: MainViewModel) {
     var confirmErase by remember { mutableStateOf(false) }
 
     val simplePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val callPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        FridayService.resume(context) // lets the running service start watching calls
+    }
+    val announceCalls by vm.settings.announceCalls.collectAsState()
     val importModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::importModel) }
     LaunchedEffect(Unit) { vm.refreshVoices() }
 
@@ -360,6 +387,23 @@ private fun SetupTab(vm: MainViewModel) {
         }
 
         item {
+            HudPanel(title = "Calls") {
+                val callsGranted = CallMonitor.canWatch(context) && CallMonitor.canAnswer(context)
+                SetupButton("Calls: know when it rings, answer/decline by voice", callsGranted) {
+                    callPermissions.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Announce incoming calls", color = Hud.Text, modifier = Modifier.weight(1f))
+                    Switch(announceCalls, vm.settings::setAnnounceCalls, enabled = callsGranted)
+                }
+                Hint("While it rings, say \"Hey Friday, call edu\" to answer or \"call cut pannu\" to decline. " +
+                    "After a call: \"call note: ...\" saves a note on this phone.")
+                Hint("Android limits: apps cannot hear or talk into the call itself, cannot see who is calling without " +
+                    "call-log access, and Friday never answers a call on its own. \"Hey Friday\" pauses during a call.")
+            }
+        }
+
+        item {
             HudPanel(title = "3 · Speech recognition") {
                 Text("Language", style = Hud.label)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -413,6 +457,7 @@ private fun SetupTab(vm: MainViewModel) {
                     Switch(llmOn, vm.settings::setLlmEnabled)
                 }
                 Text("ACTIVE MODEL: ${vm.activeModelName ?: "none"}", style = Hud.label.copy(color = Hud.Cyan))
+                ModelRow(vm, ModelKind.LLM_TINY, download)
                 ModelRow(vm, ModelKind.LLM_SMALL, download)
                 ModelRow(vm, ModelKind.LLM_LARGE, download)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -427,12 +472,13 @@ private fun SetupTab(vm: MainViewModel) {
 
         item {
             HudPanel(title = "Privacy") {
-                Text("Tasks, the action log, your voiceprint and the AI models stay on this phone. No accounts, no API keys.", color = Hud.Text)
+                Text("Tasks, notes you asked for, your voiceprint and the AI models stay on this phone. No accounts, no API keys.", color = Hud.Text)
+                Hint("Conversations are never saved. The chat and the action log below live in memory only and are cleared when a conversation ends or the app closes.")
                 Hint("Internet is used only to download models, and by the Google speech service if you choose \"Google online\".")
                 TextButton(onClick = { confirmErase = true }) { Text("Erase all my local data", color = Hud.Danger) }
             }
         }
-        item { Text("ACTION LOG (LAST ${log.size})", style = Hud.label) }
+        item { Text("ACTION LOG · THIS SESSION, NOT SAVED (${log.size})", style = Hud.label) }
         items(log) { entry ->
             Text(
                 "${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.at))}  ${entry.message}",

@@ -32,6 +32,16 @@ Legend: [x] done and tested · [~] code written, waiting for its first CI build 
 - [ ] Backup/restore to a user-chosen file (Storage Access Framework), no cloud
 - [ ] Brightness (WRITE_SETTINGS permission flow)
 
+## Milestone 2b: offline assistant hardening (2026-12-12, see IMPLEMENTATION_REPORT.md)
+- [x] No stored conversation: `action_log` table dropped (migration 1→2), in-memory log, session cleared on end/idle (unit tests)
+- [x] Explicit notes: save / list / search by voice, call notes (unit tests); [~] Room migration on a real install
+- [x] Follow-ups: it/adhu, "naalaiku?", again, note question (unit tests)
+- [x] Fuzzy command words and installed-app matching (unit tests)
+- [x] Verified replies: task/note read back, volume before/after, torch errors
+- [~] Incoming calls: ringing/in-call state, announce, answer/decline by voice (needs phone test)
+- [~] Smaller 4-bit model: Qwen3-0.6B int4 (347 MB) via MediaPipe 0.10.35's LiteRT-LM loader (needs phone test)
+- [x] Local AI can never answer/decline calls or erase data (unit test)
+
 ## Milestone 4: optional advanced control
 - [ ] Notification reading via NotificationListenerService (only after the user grants access)
 - [ ] Optional Accessibility Service for user-directed steps in other apps (not every app screen can be controlled)
