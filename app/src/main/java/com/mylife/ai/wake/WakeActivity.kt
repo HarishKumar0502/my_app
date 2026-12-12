@@ -150,6 +150,8 @@ class WakeActivity : ComponentActivity() {
         session.destroy()
         val brain = app.brain
         brain.phone.launcher = { brain.phone.defaultLaunch(it) }
+        // The lock-screen conversation is over: forget it (nothing of it is stored).
+        brain.endSession()
         FridayService.resume(this)
         super.onDestroy()
     }

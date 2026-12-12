@@ -11,6 +11,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "tasks")
@@ -28,11 +30,16 @@ data class TaskEntity(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
-@Entity(tableName = "action_log")
-data class ActionLogEntity(
+/**
+ * A note the user explicitly asked Friday to keep ("idha note pannu: ..."). Ordinary conversation is never stored.
+ * source = "voice" or "call" (a note taken about a phone call).
+ */
+@Entity(tableName = "notes")
+data class NoteEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val at: Long = System.currentTimeMillis(),
-    val message: String,
+    val text: String,
+    val source: String = "voice",
+    val createdAt: Long = System.currentTimeMillis(),
 )
 
 @Dao
@@ -65,24 +72,46 @@ interface TaskDao {
 }
 
 @Dao
-interface ActionLogDao {
-    @Query("SELECT * FROM action_log ORDER BY at DESC LIMIT 200")
-    fun observeRecent(): Flow<List<ActionLogEntity>>
+interface NoteDao {
+    @Query("SELECT * FROM notes ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<NoteEntity>>
 
-    @Insert suspend fun insert(entry: ActionLogEntity)
-    @Query("DELETE FROM action_log") suspend fun deleteAll()
+    @Query("SELECT * FROM notes ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun recent(limit: Int): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE id = :id")
+    suspend fun byId(id: Long): NoteEntity?
+
+    @Insert suspend fun insert(note: NoteEntity): Long
+    @Delete suspend fun delete(note: NoteEntity)
+    @Query("DELETE FROM notes") suspend fun deleteAll()
 }
 
-@Database(entities = [TaskEntity::class, ActionLogEntity::class], version = 1, exportSchema = false)
+@Database(entities = [TaskEntity::class, NoteEntity::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun tasks(): TaskDao
-    abstract fun actionLog(): ActionLogDao
+    abstract fun notes(): NoteDao
 
     companion object {
         @Volatile private var instance: AppDatabase? = null
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "mylife.db")
+                .addMigrations(MIGRATION_1_2)
                 .build().also { instance = it }
+        }
+
+        /**
+         * v1 -> v2: drop the stored action log (it kept commands and AI answers on disk, which the privacy rules
+         * forbid; the log now lives in memory only) and add explicit notes. Tasks and reminders are kept.
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `action_log`")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `notes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`text` TEXT NOT NULL, `source` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)"
+                )
+            }
         }
     }
 }

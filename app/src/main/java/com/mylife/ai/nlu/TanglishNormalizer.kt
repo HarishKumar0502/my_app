@@ -31,7 +31,7 @@ object TanglishNormalizer {
         map("off", "aanai", "anai", "anachidu", "aanaichidu", "niruthu", "நிறுத்து", "அணை", "ஆஃப்", "ஆப்")
         map("increase", "koottu", "kootu", "athigam", "adhigam", "up", "louder", "கூட்டு", "அதிகம்")
         map("decrease", "korai", "kurai", "kammi", "kammiya", "down", "softer", "குறை", "கம்மி", "குறைச்சு")
-        map("flashlight", "torch", "torchlight", "டார்ச்", "டார்ச்லைட்", "ஃப்ளாஷ்லைட்")
+        map("flashlight", "torch", "torchlight", "flashlite", "torchlite", "டார்ச்", "டார்ச்லைட்", "ஃப்ளாஷ்லைட்")
         map("volume", "sound", "saththam", "satham", "சத்தம்", "வால்யூம்", "சவுண்ட்")
         map("important", "mukkiyam", "mukkiyamana", "urgent", "முக்கியம்", "முக்கியமான")
         map("daily", "dhinamum", "dinamum", "everyday", "தினமும்", "டெய்லி")
@@ -60,6 +60,15 @@ object TanglishNormalizer {
         map("mother", "amma", "ammaa", "mom", "mummy", "அம்மா")
         map("father", "appa", "dad", "daddy", "அப்பா")
         map("little", "konjam", "konja", "கொஞ்சம்")
+        // Notes: "idha note pannu", "en notes kaattu", "milk pathi note thedu"
+        map("note", "notes", "kurippu", "kurippa", "kurippugal", "குறிப்பு", "குறிப்புகள்", "நோட்", "நோட்ஸ்")
+        map("save", "saved", "vechuko", "vechikko", "vachuko", "vachukko", "eduthuko", "eduthukko", "ezhuthiko",
+            "ezhuthikko", "சேவ்", "வச்சுக்கோ", "எழுதிக்கோ", "எடுத்துக்கோ")
+        map("find", "search", "thedu", "thedunga", "thedi", "தேடு", "தேடுங்க")
+        map("about", "pathi", "patthi", "paththi", "பத்தி")
+        // Follow-ups: "adha delete pannu", "thirumba pannu"
+        map("it", "adhu", "adha", "athu", "atha", "adhai", "athai", "அது", "அத", "அதை")
+        map("again", "thirumba", "marubadiyum", "repeat", "திரும்ப", "மறுபடியும்")
 
         // English words that a Tamil recognizer writes in Tamil script: turn them back into English,
         // so app names and search words are not "translated" ("லேட்டஸ்ட் தமிழ் சாங்ஸ்" -> "latest tamil song").
@@ -84,17 +93,42 @@ object TanglishNormalizer {
         map("set", "செட்")
     }
 
+    /**
+     * The user's own words, lower-cased and without punctuation, one entry per token of [normalize] (same order),
+     * so text such as a note can be kept in the user's words while the command is read from the normalized tokens.
+     */
+    fun words(input: String): List<String> = input.lowercase()
+        .replace("wi-fi", "wifi")
+        .replace(Regex("""[!?.,;"“”'’\-]"""), " ")
+        .replace(Regex("""(\d)\s*:\s*(\d)"""), "$1:$2")
+        .replace(Regex("""(?<!\d):|:(?!\d)"""), " ")
+        .replace(Regex("""(\d)(am|pm|manikku|mani)\b"""), "$1 $2")
+        .split(Regex("""\s+"""))
+        .filter { it.isNotBlank() }
+
     fun normalize(input: String): String {
-        val cleaned = input.lowercase()
-            .replace("wi-fi", "wifi")
-            .replace(Regex("""[!?.,;"“”'’\-]"""), " ")
-            .replace(Regex("""(\d)\s*:\s*(\d)"""), "$1:$2")
-            .replace(Regex("""(\d)(am|pm|manikku|mani)\b"""), "$1 $2")
-        return cleaned.split(Regex("""\s+"""))
-            .filter { it.isNotBlank() }
+        return words(input)
             .map { stripTamilSuffix(it) }
-            .joinToString(" ") { canonical[it] ?: it }
+            .joinToString(" ") { canonical[it] ?: fuzzyCommandWord(it) ?: it }
     }
+
+    /**
+     * Misheard command words ("yutube", "flashlite", "tommorow") become the right word. Only a short, fixed list
+     * of command words is corrected, only for Latin-letter words of 5+ letters, and only when exactly one word is close,
+     * so names and note text are not rewritten.
+     */
+    private fun fuzzyCommandWord(token: String): String? {
+        if (token.length < 5 || !token.all { it in 'a'..'z' }) return null
+        return Fuzzy.closest(token, fuzzyTargets.keys)?.let { fuzzyTargets[it] }
+    }
+
+    private val fuzzyTargets: Map<String, String> = mapOf(
+        "youtube" to "youtube", "spotify" to "spotify", "whatsapp" to "whatsapp", "instagram" to "instagram",
+        "telegram" to "telegram", "flashlight" to "flashlight", "torchlight" to "flashlight", "volume" to "volume",
+        "alarm" to "alarm", "remind" to "remind", "reminder" to "remind", "settings" to "settings",
+        "tomorrow" to "tomorrow", "morning" to "morning", "evening" to "evening", "afternoon" to "afternoon",
+        "delete" to "delete", "calculator" to "calculator", "summary" to "summary",
+    )
 
     /**
      * Tanglish often glues "-ku"/"-la" to a word ("officeku", "phonela"), and Tamil script does the same

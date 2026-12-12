@@ -54,6 +54,11 @@ class FridaySettings(context: Context) {
     val voiceThreshold: StateFlow<Float> = _voiceThreshold.asStateFlow()
     fun setVoiceThreshold(v: Float) { _voiceThreshold.value = v; prefs.edit().putFloat("voice_threshold", v).apply() }
 
+    /** Say "Call varudhu" when the phone rings, so the user can answer with "Hey Friday, call edu". */
+    private val _announceCalls = bool("announce_calls", false)
+    val announceCalls: StateFlow<Boolean> = _announceCalls.asStateFlow()
+    fun setAnnounceCalls(v: Boolean) { _announceCalls.value = v; prefs.edit().putBoolean("announce_calls", v).apply() }
+
     /** Use the downloaded local AI model for things the rules do not understand. */
     private val _llmEnabled = bool("llm_enabled", true)
     val llmEnabled: StateFlow<Boolean> = _llmEnabled.asStateFlow()

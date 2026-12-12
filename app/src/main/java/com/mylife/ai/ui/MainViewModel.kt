@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mylife.ai.ChatLine
 import com.mylife.ai.MyLifeApp
+import com.mylife.ai.data.NoteEntity
 import com.mylife.ai.data.TaskEntity
 import com.mylife.ai.models.ModelKind
 import com.mylife.ai.voice.VoiceSession
@@ -41,7 +42,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val chat: StateFlow<List<ChatLine>> = brain.chat
     val tasks: StateFlow<List<TaskEntity>> = repo.tasks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val actionLog = repo.actionLog.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val notes: StateFlow<List<NoteEntity>> = repo.notes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val actionLog = repo.actionLog
 
     val wakeStatus = FridayService.status
     val lastVoiceScore = FridayService.lastScore
@@ -147,7 +149,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleDone(task: TaskEntity) = viewModelScope.launch { repo.setCompleted(task, !task.completed) }
-    fun delete(task: TaskEntity) = viewModelScope.launch { repo.delete(task); repo.log("deleted from UI: ${task.title}") }
+    fun delete(task: TaskEntity) = viewModelScope.launch { repo.delete(task); repo.log("deleted a task from the Tasks screen") }
+    fun deleteNote(note: NoteEntity) = viewModelScope.launch { repo.deleteNote(note) }
     fun eraseAll() = viewModelScope.launch {
         repo.eraseEverything()
         brain.reset("Ella local data-vum azhichitten.")

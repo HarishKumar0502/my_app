@@ -18,6 +18,15 @@ enum class IntentType(val wireName: String, val allowedParams: Set<String>, val 
     DIAL("dial", setOf("number"), true),
     PLAY_MEDIA("play_media", setOf("query", "app"), false),
     TELL_TIME("tell_time", emptySet(), false),
+    /** Answer / decline the ringing call (Android permission ANSWER_PHONE_CALLS). Never places calls. */
+    ANSWER_CALL("answer_call", emptySet(), false),
+    REJECT_CALL("reject_call", emptySet(), false),
+    /** Saves a note only because the user explicitly asked ("idha note pannu: ..."). source = voice | call. */
+    SAVE_NOTE("save_note", setOf("text", "source"), false),
+    /** Reads back saved notes that contain the query words. */
+    FIND_NOTES("find_notes", setOf("query"), false),
+    /** Reads back the most recent saved notes. */
+    LIST_NOTES("list_notes", emptySet(), false),
     /** Spoken-only answer from the local AI. Never executes anything. */
     CHAT("chat", setOf("reply"), false),
     /** Friday did not get enough detail and asks a question instead of guessing. Never executes anything. */
@@ -45,4 +54,5 @@ object Allowed {
     val repeats = setOf("none", "daily", "weekly")
     val listScopes = setOf("today", "tomorrow", "all", "week")
     val mediaApps = setOf("youtube", "youtube_music", "spotify")
+    val noteSources = setOf("voice", "call")
 }

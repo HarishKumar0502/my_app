@@ -11,9 +11,30 @@ class TaskRepository(
 ) {
     private val dao = db.tasks()
     val tasks = dao.observeAll()
-    val actionLog = db.actionLog().observeRecent()
+    private val noteDao = db.notes()
+    val notes = noteDao.observeAll()
 
-    suspend fun log(message: String) = db.actionLog().insert(ActionLogEntity(message = message.take(500)))
+    /** In-memory only (see [SessionLog]). */
+    val sessionLog = SessionLog()
+    val actionLog = sessionLog.entries
+
+    fun log(message: String) = sessionLog.add(message)
+
+    /** Saves a note and reads it back, so Friday only says "saved" when it really is. Null = not saved. */
+    suspend fun addNote(text: String, source: String): NoteEntity? {
+        val id = noteDao.insert(NoteEntity(text = text.trim(), source = source))
+        return noteDao.byId(id)
+    }
+
+    suspend fun recentNotes(limit: Int = 5): List<NoteEntity> = noteDao.recent(limit)
+
+    suspend fun findNotes(query: String, limit: Int = 5): List<NoteEntity> =
+        NoteSearch.rank(noteDao.recent(500), { it.text }, query, limit)
+
+    suspend fun deleteNote(note: NoteEntity) = noteDao.delete(note)
+
+    /** Reads a task back after saving it. */
+    suspend fun taskById(id: Long): TaskEntity? = dao.byId(id)
 
     suspend fun add(task: TaskEntity): Long {
         val id = dao.insert(task)
@@ -62,7 +83,8 @@ class TaskRepository(
     suspend fun eraseEverything() {
         dao.openTasks().forEach { reminders.cancel(it.id) }
         dao.deleteAll()
-        db.actionLog().deleteAll()
+        noteDao.deleteAll()
+        sessionLog.clear()
     }
 
     private companion object {

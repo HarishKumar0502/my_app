@@ -3,6 +3,7 @@ package com.mylife.ai.llm
 import android.content.Context
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
 import com.mylife.ai.assistant.FallbackUnderstanding
+import com.mylife.ai.assistant.Turn
 import com.mylife.ai.models.ModelStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +15,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * On-device language model (MediaPipe LLM Inference). Runs only when the rule parser does not understand,
@@ -33,13 +37,16 @@ class LocalLlm(
 
     fun isReady(): Boolean = enabled() && models.activeLlm() != null
 
-    override suspend fun toIntentJson(utterance: String): String? {
+    override suspend fun toIntentJson(utterance: String): String? = toIntentJson(utterance, emptyList())
+
+    /** [recent] = the last exchanges of this session (memory only), so "adhu" and "innoru" questions make sense. */
+    override suspend fun toIntentJson(utterance: String, recent: List<Turn>): String? {
         if (!enabled()) return null
         val file = models.activeLlm() ?: return null
         return lock.withLock {
             withContext(Dispatchers.Default) {
                 val llm = load(file)
-                val answer = llm.generateResponse(prompt(file.name, utterance))
+                val answer = llm.generateResponse(prompt(file.name, utterance, recent))
                 scheduleUnload()
                 clean(answer)
             }
@@ -70,12 +77,23 @@ class LocalLlm(
         .trim()
         .take(600)
 
-    private fun prompt(fileName: String, user: String): String {
-        val system = SYSTEM_PROMPT
+    private fun prompt(fileName: String, user: String, recent: List<Turn>): String {
+        val now = LocalDateTime.now()
+        val system = SYSTEM_PROMPT + "\nNow: " + now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm (EEEE)", Locale.ENGLISH)) + "."
+        // Keep the prompt short: small models get worse (and slower) with long prompts.
+        val history = recent.takeLast(2)
         return if (fileName.contains("gemma", ignoreCase = true)) {
-            "<start_of_turn>user\n$system\n\nUser: $user<end_of_turn>\n<start_of_turn>model\n"
+            buildString {
+                append("<start_of_turn>user\n$system\n<end_of_turn>\n")
+                history.forEach { append("<start_of_turn>user\n${it.user}<end_of_turn>\n<start_of_turn>model\n${it.friday}<end_of_turn>\n") }
+                append("<start_of_turn>user\n$user<end_of_turn>\n<start_of_turn>model\n")
+            }
         } else {
-            "<|im_start|>system\n$system<|im_end|>\n<|im_start|>user\n$user<|im_end|>\n<|im_start|>assistant\n"
+            buildString {
+                append("<|im_start|>system\n$system<|im_end|>\n")
+                history.forEach { append("<|im_start|>user\n${it.user}<|im_end|>\n<|im_start|>assistant\n${it.friday}<|im_end|>\n") }
+                append("<|im_start|>user\n$user<|im_end|>\n<|im_start|>assistant\n")
+            }
         }
     }
 
@@ -91,6 +109,10 @@ class LocalLlm(
             {"intent":"flashlight","params":{"state":"on|off"}}
             {"intent":"volume","params":{"direction":"up|down|mute"}}
             {"intent":"tell_time","params":{}}
+            {"intent":"save_note","params":{"text":"..."}}   (only when the user clearly asks to note/save something)
+            {"intent":"find_notes","params":{"query":"..."}}
+            {"intent":"list_notes","params":{}}
+            {"intent":"open_settings","params":{"page":"wifi|bluetooth|display|sound|battery|location"}}
             Otherwise reply in plain words, in the same language style as the user (Tanglish if they used Tanglish),
             in at most two short sentences. Never invent facts about the user's tasks.
         """.trimIndent()
