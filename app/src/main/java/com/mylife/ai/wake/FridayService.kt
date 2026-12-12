@@ -30,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
@@ -53,7 +54,8 @@ class FridayService : Service() {
     override fun onCreate() {
         super.onCreate()
         engine = WakeWordEngine(app.models)
-        CallMonitor.start(this, ::onCallState)
+        CallMonitor.start(this)
+        scope.launch { CallMonitor.state.drop(1).collect { onCallState(it) } }
     }
 
     /**
@@ -72,7 +74,7 @@ class FridayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        CallMonitor.start(this, ::onCallState) // no-op if already watching or no permission yet
+        CallMonitor.start(this) // no-op if already watching or no permission yet
         when (intent?.action) {
             ACTION_STOP -> { app.settings.setWakeEnabled(false); stopEverything(); return START_NOT_STICKY }
             ACTION_PAUSE -> { pauseListening("paused"); return START_STICKY }

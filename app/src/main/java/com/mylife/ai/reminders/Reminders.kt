@@ -24,16 +24,21 @@ import kotlinx.coroutines.launch
 class ReminderScheduler(private val context: Context) {
     private val alarms = context.getSystemService(AlarmManager::class.java)
 
+    enum class Armed { EXACT, APPROXIMATE, IN_THE_PAST }
+
+    /** Arms the reminder and says how: exact, approximate (no exact-alarm permission), or not at all (time passed). */
     @SuppressLint("ScheduleExactAlarm") // guarded by canScheduleExactAlarms()
-    fun schedule(taskId: Long, title: String, atMillis: Long) {
-        if (atMillis <= System.currentTimeMillis()) return
+    fun schedule(taskId: Long, title: String, atMillis: Long): Armed {
+        if (atMillis <= System.currentTimeMillis()) return Armed.IN_THE_PAST
         val pi = pendingIntent(taskId, title)
         val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
-        if (exactAllowed) {
+        return if (exactAllowed) {
             alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pi)
+            Armed.EXACT
         } else {
             // Without the exact-alarm permission Android may delay the reminder by a few minutes.
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pi)
+            Armed.APPROXIMATE
         }
     }
 

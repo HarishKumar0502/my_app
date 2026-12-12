@@ -31,6 +31,9 @@ class FridaySpecVariantsTest {
         // Short words and names are left alone.
         assertEquals("anirudh song", TanglishNormalizer.normalize("anirudh paatu"))
         assertEquals("hair cut", TanglishNormalizer.normalize("hair cut"))
+        assertEquals("song rewind pannu", TanglishNormalizer.normalize("song rewind pannu"))
+        assertEquals("remainder", TanglishNormalizer.normalize("remainder"))
+        assertEquals(IntentType.PLAY_MEDIA, RuleBasedIntentParser().parse("song rewind pannu").type)
     }
 
     @Test fun answerAndDeclineCalls() {

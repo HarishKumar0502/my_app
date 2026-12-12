@@ -39,7 +39,8 @@ Legend: [x] done and tested · [~] code written, waiting for its first CI build 
 - [x] Fuzzy command words and installed-app matching (unit tests)
 - [x] Verified replies: task/note read back, volume before/after, torch errors
 - [~] Incoming calls: ringing/in-call state, announce, answer/decline by voice (needs phone test)
-- [ ] Smaller 4-bit model via LiteRT-LM (Qwen3-0.6B int4, 347 MB): needs Kotlin 2.2+ upgrade
+- [~] Smaller 4-bit model: Qwen3-0.6B int4 (347 MB) via MediaPipe 0.10.35's LiteRT-LM loader (needs phone test)
+- [x] Local AI can never answer/decline calls or erase data (unit test)
 
 ## Milestone 4: optional advanced control
 - [ ] Notification reading via NotificationListenerService (only after the user grants access)

@@ -120,7 +120,12 @@ class AssistantController(
                 val jsonText = extractJson(raw)
                 if (jsonText != null) {
                     when (val r = IntentValidator.parseJson(jsonText)) {
-                        is ValidationResult.Valid -> { intent = r.intent; fromModel = true }
+                        is ValidationResult.Valid -> if (r.intent.type in neverFromModel) {
+                            log("rejected model output: ${r.intent.type.wireName} needs a spoken command")
+                        } else {
+                            intent = r.intent
+                            fromModel = true
+                        }
                         is ValidationResult.Invalid -> log("rejected model output: ${r.reason}")
                     }
                 } else {
@@ -228,6 +233,8 @@ class AssistantController(
 
     private companion object {
         const val MAX_TURNS = 3
+        /** Actions only the user's own words may trigger, never a guess by the local AI. */
+        val neverFromModel = setOf(IntentType.ANSWER_CALL, IntentType.REJECT_CALL, IntentType.ERASE_ALL_DATA)
         val followUpFiller = setOf(
             "hey", "friday", "pannu", "please", "pls", "and", "what", "about", "show", "task", "irukku", "iruku",
             "da", "ji", "then", "apram", "appo", "it", "do", "one", "more",

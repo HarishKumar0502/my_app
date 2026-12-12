@@ -39,9 +39,9 @@ object CallMonitor {
     private fun granted(context: Context, permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-    /** Starts watching the call state. Safe to call again; does nothing without the permission. */
+    /** Starts watching the call state ([state]). Safe to call again; does nothing without the permission. */
     @SuppressLint("MissingPermission")
-    fun start(context: Context, onChange: (CallState) -> Unit) {
+    fun start(context: Context) {
         if (callback != null || !canWatch(context)) return
         val tm = context.getSystemService(TelephonyManager::class.java) ?: return
         val update = { raw: Int ->
@@ -50,10 +50,7 @@ object CallMonitor {
                 TelephonyManager.CALL_STATE_OFFHOOK -> CallState.IN_CALL
                 else -> CallState.IDLE
             }
-            if (s != _state.value) {
-                _state.value = s
-                onChange(s)
-            }
+            _state.value = s
         }
         try {
             callback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -83,6 +80,19 @@ object CallMonitor {
         return cb
     }
 
+    /**
+     * Makes sure the call state is known right now (the wake service may be off). Android reports the current state
+     * as soon as the callback is registered, so wait a moment for it.
+     */
+    private suspend fun watchNow(context: Context): Boolean {
+        if (callback == null) {
+            start(context)
+            if (callback == null) return false
+            withTimeoutOrNull(700) { state.first { it != CallState.IDLE } }
+        }
+        return true
+    }
+
     fun stop(context: Context) {
         val tm = context.getSystemService(TelephonyManager::class.java) ?: return
         val cb = callback ?: return
@@ -100,7 +110,8 @@ object CallMonitor {
     @SuppressLint("MissingPermission")
     suspend fun answer(context: Context): String {
         if (!canAnswer(context)) return "Call answer panna SETUP-la \"Calls\" permission kudunga."
-        if (callback != null && _state.value != CallState.RINGING) return "Ippo call edhuvum varala."
+        if (!watchNow(context)) return "Call answer panna SETUP-la \"Calls\" permission kudunga."
+        if (_state.value != CallState.RINGING) return "Ippo call edhuvum varala."
         val telecom = context.getSystemService(TelecomManager::class.java) ?: return "Indha phone-la call answer panna mudiyala."
         try {
             @Suppress("DEPRECATION")
@@ -108,7 +119,6 @@ object CallMonitor {
         } catch (e: SecurityException) {
             return "Android call answer panna anumathikkala."
         }
-        if (callback == null) return "Call answer panna sonnen; check panna \"phone state\" permission illa."
         val ok = withTimeoutOrNull(3000) { state.first { it == CallState.IN_CALL } } != null
         return if (ok) "Call answer pannitten." else "Call answer aagala."
     }
@@ -117,8 +127,8 @@ object CallMonitor {
     @SuppressLint("MissingPermission")
     suspend fun decline(context: Context): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return "Indha Android version-la call cut panna mudiyadhu."
-        if (!canAnswer(context)) return "Call cut panna SETUP-la \"Calls\" permission kudunga."
-        if (callback != null && _state.value == CallState.IDLE) return "Ippo call edhuvum illa."
+        if (!canAnswer(context) || !watchNow(context)) return "Call cut panna SETUP-la \"Calls\" permission kudunga."
+        if (_state.value == CallState.IDLE) return "Ippo call edhuvum illa."
         val telecom = context.getSystemService(TelecomManager::class.java) ?: return "Indha phone-la call cut panna mudiyala."
         val accepted = try {
             @Suppress("DEPRECATION")
@@ -127,7 +137,6 @@ object CallMonitor {
             return "Android call cut panna anumathikkala."
         }
         if (!accepted) return "Call cut aagala."
-        if (callback == null) return "Call cut panna sonnen."
         val ok = withTimeoutOrNull(3000) { state.first { it == CallState.IDLE } } != null
         return if (ok) "Call cut pannitten." else "Call cut aagala."
     }

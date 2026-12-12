@@ -5,6 +5,7 @@ import com.mylife.ai.data.TaskRepository
 import com.mylife.ai.nlu.AssistantIntent
 import com.mylife.ai.nlu.IntentType
 import com.mylife.ai.phone.PhoneActions
+import com.mylife.ai.reminders.ReminderScheduler
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -27,7 +28,7 @@ class AppActionExecutor(
     override suspend fun execute(intent: AssistantIntent): String = when (intent.type) {
         IntentType.ADD_TASK -> {
             val due = intent["due"]?.let { LocalDateTime.parse(it).atZone(zone()).toInstant().toEpochMilli() }
-            val id = repo.add(
+            val (id, armed) = repo.addWithReminder(
                 TaskEntity(
                     title = intent["title"]!!,
                     category = intent["category"] ?: "personal",
@@ -41,8 +42,13 @@ class AppActionExecutor(
             if (saved == null) "Task save aagala. Thirumba try pannunga."
             else {
                 lastTask = saved.title
-                "\"${saved.title}\" task save pannitten" +
-                    (saved.dueAt?.let { ", " + Instant.ofEpochMilli(it).atZone(zone()).format(dayTimeFmt) + "-ku remind panren." } ?: ".")
+                val at = saved.dueAt?.let { Instant.ofEpochMilli(it).atZone(zone()).format(dayTimeFmt) }
+                "\"${saved.title}\" task save pannitten" + when (armed) {
+                    ReminderScheduler.Armed.EXACT -> ", $at-ku remind panren."
+                    ReminderScheduler.Armed.APPROXIMATE -> ", $at-ku remind panren (konjam late aagalaam: SETUP-la exact alarms allow pannunga)."
+                    ReminderScheduler.Armed.IN_THE_PAST -> ". $at already pochu, adhanaala reminder vekkala."
+                    null -> "."
+                }
             }
         }
         IntentType.SAVE_NOTE -> repo.addNote(intent["text"]!!, intent["source"] ?: "voice")

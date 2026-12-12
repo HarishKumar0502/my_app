@@ -127,7 +127,8 @@ class PhoneActions(private val context: Context) {
             .putExtra(AlarmClock.EXTRA_MINUTES, minute)
             .putExtra(AlarmClock.EXTRA_MESSAGE, label)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return start(intent, "%02d:%02d-ku alarm vechitten.".format(hour, minute))
+        // The Clock app sets the alarm and shows it; Friday cannot read it back, so it says it asked the Clock app.
+        return start(intent, "Clock app-ku %02d:%02d alarm set panna sollitten. Screen-la check pannunga.".format(hour, minute))
     }
 
     suspend fun answerCall(): String = CallMonitor.answer(context)

@@ -23,7 +23,8 @@ Then run the workflow with **build_release** ticked. No signing key is ever stor
    Adjust Strictness with the "last match" number if it ignores you or wakes for others.
 3. **Speech**: language "தமிழ் + Tanglish", engine "Best accuracy" (Google speech service, best Tamil) or "Offline only".
 4. **Voice**: pick a voice, speed, pitch; "Install Tamil voice" adds a Tamil TTS voice.
-5. **Local AI** (optional): download Qwen2.5 0.5B (522 MB, 4 GB phones) or 1.5B (1.5 GB, 6 GB+), or import a `.task` model.
+5. **Local AI** (optional, no API key): download Qwen2.5 0.5B (522 MB, 4 GB phones), Qwen3 0.6B 4-bit (347 MB, lightest,
+   experimental) or Qwen2.5 1.5B (1.5 GB, 6 GB+), or import a `.task` model.
 
 ## Try it
 Tap the glowing core, or say **"Hey Friday"** (works with the screen locked):
@@ -35,7 +36,8 @@ Tap the glowing core, or say **"Hey Friday"** (works with the screen locked):
 - Notes (saved only when you say "note"): `note pannu: bike level 2-la park pannirukken` / `milk vaanganum nu note pannu` /
   `en notes kaattu` / `wifi pathi note thedu` / after a call: `call note: Ravi will send the quote`
 - Follow-ups: `inniku enna task irukku` then `naalaiku?` / `adha delete pannu` / `thirumba pannu` (do it again)
-- Calls (SETUP → Calls): while it rings, `Hey Friday, call edu` answers, `call cut pannu` declines
+- Calls (SETUP → Calls, **new, not yet tested on a phone**): while it rings, `Hey Friday, call edu` answers,
+  `call cut pannu` declines
 - With local AI: free questions, answered in Tanglish (small models make mistakes)
 
 ## Privacy: what is stored

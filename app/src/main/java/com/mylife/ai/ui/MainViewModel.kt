@@ -153,6 +153,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteNote(note: NoteEntity) = viewModelScope.launch { repo.deleteNote(note) }
     fun eraseAll() = viewModelScope.launch {
         repo.eraseEverything()
+        java.io.File(app.filesDir, "asr_test").deleteRecursively() // speech-test recordings, if any
         brain.reset("Ella local data-vum azhichitten.")
     }
 

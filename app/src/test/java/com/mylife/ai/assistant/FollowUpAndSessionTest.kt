@@ -116,6 +116,18 @@ class FollowUpAndSessionTest {
         assertEquals(IntentType.SAVE_NOTE, exec.executed.single().type)
     }
 
+    @Test fun modelCannotAnswerOrDeclineCallsOrErase() = runTest {
+        for (json in listOf("""{"intent":"reject_call"}""", """{"intent":"answer_call"}""", """{"intent":"erase_all_data"}""")) {
+            val exec = FakeExecutor()
+            val logs = mutableListOf<String>()
+            val c = AssistantController(parser, exec, { logs += it }) { json }
+            c.handle("something unusual happened")
+            assertTrue(json, exec.executed.isEmpty())
+            assertNull(json, c.pending)
+            assertTrue(json, logs.any { it.startsWith("rejected model output") })
+        }
+    }
+
     @Test fun modelGetsRecentTurns() = runTest {
         var seen: List<Turn> = emptyList()
         val llm = object : FallbackUnderstanding {

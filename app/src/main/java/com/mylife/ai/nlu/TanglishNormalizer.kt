@@ -118,9 +118,15 @@ object TanglishNormalizer {
      * so names and note text are not rewritten.
      */
     private fun fuzzyCommandWord(token: String): String? {
-        if (token.length < 5 || !token.all { it in 'a'..'z' }) return null
+        if (token.length < 5 || !token.all { it in 'a'..'z' } || token in notCommandWords) return null
         return Fuzzy.closest(token, fuzzyTargets.keys)?.let { fuzzyTargets[it] }
     }
+
+    /** Real words that are one or two letters away from a command word and must stay as they are. */
+    private val notCommandWords = setOf(
+        "rewind", "remained", "remainder", "remand", "settling", "seatings", "mourning", "volumes", "delight",
+        "deleted", "elevating", "telegraph", "calculated",
+    )
 
     private val fuzzyTargets: Map<String, String> = mapOf(
         "youtube" to "youtube", "spotify" to "spotify", "whatsapp" to "whatsapp", "instagram" to "instagram",

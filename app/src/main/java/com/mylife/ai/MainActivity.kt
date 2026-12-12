@@ -457,6 +457,7 @@ private fun SetupTab(vm: MainViewModel) {
                     Switch(llmOn, vm.settings::setLlmEnabled)
                 }
                 Text("ACTIVE MODEL: ${vm.activeModelName ?: "none"}", style = Hud.label.copy(color = Hud.Cyan))
+                ModelRow(vm, ModelKind.LLM_TINY, download)
                 ModelRow(vm, ModelKind.LLM_SMALL, download)
                 ModelRow(vm, ModelKind.LLM_LARGE, download)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

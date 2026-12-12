@@ -36,10 +36,13 @@ class TaskRepository(
     /** Reads a task back after saving it. */
     suspend fun taskById(id: Long): TaskEntity? = dao.byId(id)
 
-    suspend fun add(task: TaskEntity): Long {
+    suspend fun add(task: TaskEntity): Long = addWithReminder(task).first
+
+    /** Saves the task and arms its reminder; also returns how the reminder was armed (null = no due time). */
+    suspend fun addWithReminder(task: TaskEntity): Pair<Long, ReminderScheduler.Armed?> {
         val id = dao.insert(task)
-        task.dueAt?.let { reminders.schedule(id, task.title, it) }
-        return id
+        val armed = task.dueAt?.let { reminders.schedule(id, task.title, it) }
+        return id to armed
     }
 
     suspend fun setCompleted(task: TaskEntity, done: Boolean) {

@@ -35,6 +35,12 @@ enum class ModelKind(
         "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
         522, false, "Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
     ),
+    /** 4-bit Qwen3 0.6B in LiteRT-LM format: smallest and newest; loads through MediaPipe 0.10.35+. Not yet phone-tested. */
+    LLM_TINY(
+        "Local AI: Qwen3 0.6B 4-bit (347 MB, lightest, experimental)",
+        "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/main/qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
+        347, false, "qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm"
+    ),
     LLM_LARGE(
         "Local AI: Qwen2.5 1.5B (6 GB+ phones, smarter)",
         "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
@@ -87,7 +93,7 @@ class ModelStore(private val context: Context) {
     val importedLlm: File get() = File(root, "imported-model.task")
 
     /** The LLM file to use: imported first, then the larger, then the smaller download. */
-    fun activeLlm(): File? = listOf(importedLlm, path(ModelKind.LLM_LARGE), path(ModelKind.LLM_SMALL))
+    fun activeLlm(): File? = listOf(importedLlm, path(ModelKind.LLM_LARGE), path(ModelKind.LLM_SMALL), path(ModelKind.LLM_TINY))
         .firstOrNull { it.isFile && it.length() > 1_000_000 }
 
     suspend fun download(kind: ModelKind): Boolean = withContext(Dispatchers.IO) {

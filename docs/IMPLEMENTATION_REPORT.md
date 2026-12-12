@@ -29,11 +29,13 @@ was not run on a phone · **PENDING** = needs CI or the owner's phone.
 | Explicit notes, retrieve by voice | Missing | `save_note` / `find_notes` / `list_notes`, a `notes` table, notes on the Tasks screen with delete |
 | Command variants (Open YouTube / YouTube open pannunga / Friday …) | Worked for exact words | Same, plus fuzzy correction of misheard command words and fuzzy app-name matching against installed apps |
 | Follow-up commands | Only yes/no | "adha delete pannu" (it = last task), "naalaiku?" after a task list, "thirumba pannu" (again), note question → next sentence is the note. The local AI gets the last 2 turns (memory only) |
-| Never report success without verifying | "Task saved." without checking; torch/volume assumed success | Task and note are read back from the database. Volume compares before/after. Torch reports camera errors. Complete/delete are re-checked. App launch was already checked via `ActivityNotFoundException` |
+| Never report success without verifying | "Task saved." without checking; torch/volume assumed success | Task and note are read back from the database. The reminder reply says whether it was armed exactly, approximately (no exact-alarm permission) or not at all (time passed). Volume compares before/after. Torch reports camera errors. Complete/delete are re-checked. App launch was already checked via `ActivityNotFoundException`. Alarms are set by the Clock app, which Friday cannot read back, so the reply now says "Clock app-ku … set panna sollitten" instead of claiming it is set |
 | Call detection / answer | Missing | `CallMonitor`: ringing / in-call state, optional spoken announcement, "call edu" answers, "call cut pannu" declines. The wake word pauses during a call. "call note: …" saves a call note |
-| Wake-word sensitivity | Present (voice-lock strictness slider) | Unchanged |
+| Wake-word sensitivity | **Partial**: only the voice-lock strictness slider, which works only after "Train my voice". The Vosk wake-word match itself has no sensitivity setting | Unchanged. Next: a real detector threshold (e.g. sherpa-onnx KWS, whose AAR is already in the build) |
 | Local model knows today's date (for "naalaiku") | No (prompt had no date) | Current date/time is in the prompt |
 | Model-guessed notes | n/a | A note guessed by the local AI is confirmed first, so nothing the user did not clearly ask for is stored |
+| Model-guessed dangerous actions | n/a | The local AI can never answer/decline a call or erase data. Those need the user's own words (test) |
+| Smaller quantized model | Only Qwen2.5 0.5B q8 (522 MB) | Added optional **Qwen3 0.6B 4-bit (347 MB)**. MediaPipe was bumped 0.10.24 → 0.10.35, whose native library contains the LiteRT-LM (`.litertlm`) loader. Experimental until it loads on the phone; Qwen2.5 0.5B stays the preferred default |
 
 ## 2. Existing features retained (unchanged code paths)
 
@@ -55,6 +57,8 @@ New tests: `nlu/FridaySpecVariantsTest.kt`, `nlu/NoteParsingTest.kt`, `data/Note
 `assistant/FollowUpAndSessionTest.kt`.
 
 New permissions: `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS`. Both are asked for only from SETUP → Calls.
+Dependency change: `com.google.mediapipe:tasks-genai` 0.10.24 → 0.10.35 (same Java API: `LocalLlm` compiles against it).
+Also changed: `reminders/Reminders.kt` (`schedule` reports how the reminder was armed), `models/ModelStore.kt` (new model).
 
 ## 4. Android limits (blocked or partly supported)
 
@@ -65,6 +69,7 @@ New permissions: `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS`. Both are asked for on
 | Caller name or number | Needs `READ_CALL_LOG` | Not requested; announcement says "Call varudhu" only |
 | Speakerphone during a cellular call | Not reliably controllable by a third-party app on Android 12+ | Not implemented |
 | Wake word during a call | Android gives the mic to the call (others record silence) | Wake word pauses in a call and resumes after |
+| Confirming an alarm was set | `ACTION_SET_ALARM` hands the alarm to the Clock app; there is no API to read it back reliably (`getNextAlarmClock` only shows the soonest alarm) | Says it asked the Clock app; the Clock app shows the alarm |
 | Opening apps over the lock screen | Not allowed | Asks for fingerprint/PIN first (existing) |
 | Wake word after reboot (Android 14+) | Microphone service cannot start at boot | Open Friday once (existing) |
 | Screen-off listening | Works only as a foreground service with a notification. Some OEMs kill it unless battery is "No restrictions" | Existing guidance in SETUP |
@@ -73,7 +78,7 @@ New permissions: `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS`. Both are asked for on
 
 ### Automated (this laptop, Kotlin 2.2.21 compiler + JUnit 4.13.2, JDK 25): PASS
 
-`67 tests, 0 failures`. That is the earlier 39 plus 28 new:
+`68 tests, 0 failures`. That is the earlier 39 plus 29 new:
 - the four "open YouTube" variants from the brief, plus "hey friday youtube thora", all give `open_app youtube`
 - misheard words: "yutube", "flashlite", "volum", "tommorow" are understood. "hair cut" and names are not rewritten
 - answer / decline call phrases. "call 98…" still opens the dialer. "hair cut remind pannu" is still a task
@@ -83,12 +88,13 @@ New permissions: `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS`. Both are asked for on
 - follow-ups: it = last added or only listed task, "it" with no context asks, "naalaiku?" after a list,
   "thirumba pannu", note question → next sentence, cancel
 - session: reset forgets pending, last task, last action and turns. Memory is bounded to 3 turns. AI answer text never
-  reaches the log. A model-guessed note needs confirmation
+  reaches the log. A model-guessed note needs confirmation. Model output can never answer/decline calls or erase data
+- fuzzy guard: "song rewind pannu" stays media, "remainder" is not turned into "remind"
 
 ### Compile check against real Android libraries (android-34 `android.jar`, Room 2.6.1, MediaPipe 0.10.24, androidx.core): PASS for changed non-UI code
 
-`nlu/*`, `assistant/*`, `data/*`, `phone/*` (incl. `CallMonitor`), `llm/LocalLlm.kt`, `settings/*` and
-`FridayBrain.kt` compile with no errors. The Compose screens (`MainActivity`, `MainViewModel`), `FridayService` and
+`nlu/*`, `assistant/*`, `data/*`, `phone/*` (incl. `CallMonitor`), `llm/LocalLlm.kt` (against MediaPipe 0.10.24 and
+0.10.35), `models/*`, `settings/*` and `FridayBrain.kt` compile with no errors. The Compose screens (`MainActivity`, `MainViewModel`), `FridayService` and
 `WakeActivity` need the full Gradle build: **PENDING (CI)**.
 
 ### PENDING: CI and phone
@@ -104,13 +110,25 @@ New permissions: `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS`. Both are asked for on
 | 8 | Screen-off wake word | PENDING (phone) |
 | 9 | Airplane mode | PENDING (phone). By design no core feature uses the network: rules, Room, Vosk, MediaPipe and on-device speech are local. The Google online recognizer is an explicit opt-in |
 | 10 | Memory and battery | PENDING (phone). Speech test screen logs PSS per engine. LLM measurement still needs a benchmark run |
-| 11 | Conversation data not stored | Code: no table, no file, no prefs hold chat/commands/AI text (PASS by inspection + tests). On-phone check: PENDING |
+| 11 | Conversation data not stored | Code: no table and no prefs hold chat, commands or AI text, and the log is memory-only (inspection + tests). One opt-in exception: SETUP → Speech test saves the 10 test recordings you choose to record (`files/asr_test`). It has a "Delete my recordings" button, and "Erase all my local data" now deletes them too. On-phone check: PENDING |
 | 12 | Permissions and call limits | Documented above. Answer/decline PENDING (phone) |
 
-## 6. Smaller model option ("quantize more"), next step, not done
+## 6. Smaller model ("quantize more")
 
-`litert-community/Qwen3-0.6B-int4`: `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm`, **347 MB** (4-bit). It is
-smaller than the current 522 MB q8 model and a newer model family, Apache-2.0 and not gated. It needs the **LiteRT-LM**
-runtime (`com.google.ai.edge.litertlm:litertlm-android`), not MediaPipe. Every LiteRT-LM release needs Kotlin ≥ 2.2
-(the project is on 2.0.21), ships arm64 only, and pulls in litert 2.4 + coroutines 1.11. That is a toolchain upgrade
-that can only be verified in CI, so it was left out of this milestone on purpose.
+- Added: **Qwen3 0.6B 4-bit** (`litert-community/Qwen3-0.6B-int4`, `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm`,
+  347 MB, Apache-2.0, not gated). It is about 1/3 smaller than the 522 MB q8 default and from a newer model family. It is offered in SETUP → Local AI as
+  "experimental". It loads through MediaPipe 0.10.35. That library is plain Java with no Kotlin requirement, and its
+  native library contains the LiteRT-LM loader. Whether this exact file loads and answers well is **PENDING (phone)**.
+  If it fails, Friday falls back to "puriyala" and the 0.5B q8 model still works.
+- Not done: the separate LiteRT-LM SDK (`com.google.ai.edge.litertlm`). Every release needs Kotlin ≥ 2.2 (the project is on
+  2.0.21) and ships arm64 only.
+
+## 7. Phone test checklist (next)
+
+1. **Install the new APK over the existing app. Do not uninstall first.** This exercises the database migration 1→2 on
+   your real tasks. If Friday crashes on start, send the crash text. Tasks must still be there.
+2. SETUP → Local AI: download "Qwen3 0.6B 4-bit", ask something the rules don't know (e.g. "chennai weather eppadi"),
+   then check Speech test → memory numbers.
+3. Notes: "note pannu: …", "en notes kaattu", "… pathi note thedu".
+4. Calls: SETUP → Calls → allow, turn on "Announce", call the phone from another phone, say "Hey Friday", "call edu".
+5. Airplane mode: torch, volume, task + reminder, note, local AI.
